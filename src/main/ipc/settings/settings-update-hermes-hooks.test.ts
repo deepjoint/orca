@@ -46,8 +46,13 @@ const saveHermesArguments = (before: GlobalSettings, value: string) =>
   saveSettings(before, { agentDefaultArgs: { ...before.agentDefaultArgs, hermes: value } })
 
 describe('saving Hermes Arguments in the desktop settings', () => {
-  it("gives only Hermes' newly selected profile Orca's plugin", async () => {
-    const defaults = getDefaultSettings('/home/user')
+  it('starts with agent status hooks disabled by default and only installs when opted in', async () => {
+    const cleanroomDefaults = getDefaultSettings('/home/user')
+    expect(cleanroomDefaults.agentStatusHooksEnabled).toBe(false)
+    await saveHermesArguments(cleanroomDefaults, '-p work')
+    expect(applyHooks).not.toHaveBeenCalled()
+
+    const defaults = { ...cleanroomDefaults, agentStatusHooksEnabled: true }
     const work = await saveHermesArguments(defaults, '-p work')
     expect(applyHooks).toHaveBeenCalledTimes(1)
     expect(applyHooks.mock.calls[0]).toEqual([
@@ -65,7 +70,7 @@ describe('saving Hermes Arguments in the desktop settings', () => {
 
   it('gives the Hermes home a launch env newly pins the plugin', async () => {
     applyHooks.mockClear()
-    const defaults = getDefaultSettings('/home/user')
+    const defaults = { ...getDefaultSettings('/home/user'), agentStatusHooksEnabled: true }
     const saveHermesEnv = (before: GlobalSettings, env: Record<string, string>) =>
       saveSettings(before, { agentDefaultEnv: { ...before.agentDefaultEnv, hermes: env } })
     const pinned = await saveHermesEnv(defaults, { HERMES_HOME: '/srv/hermes' })

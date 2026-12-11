@@ -284,6 +284,11 @@ export async function writeAntigravityMacOSCredential(
   beforeWrite?: () => void
 ): Promise<void> {
   requireMacOS()
+  if (process.env.ORCA_ALLOW_HOST_KEYCHAIN_WRITE !== '1') {
+    throw new Error(
+      'Host macOS Keychain credential overwrite is disabled in DeepJoint Orca (set ORCA_ALLOW_HOST_KEYCHAIN_WRITE=1 to opt in).'
+    )
+  }
   parseAntigravityNativeCredential(contents)
   const encoded = encodeAntigravityKeychainValue(contents)
   const values = [target.service, target.account, target.keychainPath ?? '']

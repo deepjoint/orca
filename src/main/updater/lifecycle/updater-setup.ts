@@ -21,7 +21,6 @@ import type {
   RemoteServerUpdateSupport
 } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { getLinuxPackageType } from '../linux-package/linux-update-package-type'
-import { createUpdaterDiagnosticLogger } from '../linux-package/linux-package-install-diagnostic'
 import { registerAutoUpdaterHandlers } from '../updater-events'
 import { getServeUpdateHandoffFailure } from '../serve-update-handoff'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
@@ -30,13 +29,15 @@ import type { TeamRestartOptions } from './updater-required-restart'
 import { sameTeamUpdateRestartScope } from './team-update-restart-record'
 import { configureMacShipItScheduling } from '../mac-install/macos-shipit-scheduling'
 import { handleElectronUpdaterProxyLogin } from './electron-updater-proxy-session'
-import { resolveWindowsUpdateInstallDirectory } from './windows-update-install-directory'
 import type {
   PreQuitCleanupFailureMode,
   UpdateInstallMode,
   UpdateInstallTrigger
 } from './updater-state'
-import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
+import {
+  configureAutoUpdaterDefaults,
+  resolveConfiguredUpdateFeedUrl
+} from '../updater-generic-feed-options'
 
 export type UpdaterSetupOptions = {
   getMainWindow?: () => BrowserWindow | null
@@ -56,19 +57,29 @@ export type UpdaterSetupOptions = {
   getAutomaticUpdates?: () => boolean
   installMode?: UpdateInstallMode
   onBeforeQuitFailure?: PreQuitCleanupFailureMode
+  /** Explicit generic update feed URL; omit/null to disable remote auto-update checks against upstream. */
+  customFeedUrl?: string | null
 }
 
 export class UpdaterSetup extends UpdaterDownloadInstall {
+  private configuredFeedUrl: string | null = null
+
+  private canRunRemoteUpdateChecks(): boolean {
+    return this.configuredFeedUrl !== null || this.activeUpdateSource === 'local'
+  }
+
   checkForUpdates(): void {
-    this.checkForUpdatesInBackground()
+    if (this.canRunRemoteUpdateChecks()) {
+      this.checkForUpdatesInBackground()
+    }
   }
 
-  checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
+  override checkForUpdatesFromMenu(options?: UpdateCheckOptions): void {
+    if (!this.canRunRemoteUpdateChecks() && !options?.localBuild) {
+      this.sendStatus({ state: 'not-available', userInitiated: true })
+      return
+    }
     super.checkForUpdatesFromMenu(options)
-  }
-
-  downloadUpdate(automatic = false): void {
-    super.downloadUpdate(automatic)
   }
 
   applyAutomaticUpdatesSetting(): void {
@@ -96,65 +107,55 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
   ): void {
     super.quitAndInstall(trigger, isCurrentTeamRestart)
   }
-
-  isQuittingForUpdate(): boolean {
+  override downloadUpdate(automatic = false): void {
+    super.downloadUpdate(automatic)
+  }
+  override isQuittingForUpdate(): boolean {
     return super.isQuittingForUpdate()
   }
-
-  getUpdateStatus(): UpdateStatus {
+  override getUpdateStatus(): UpdateStatus {
     return super.getUpdateStatus()
   }
-
-  getRemoteServerUpdateSupport(): RemoteServerUpdateSupport {
+  override getRemoteServerUpdateSupport(): RemoteServerUpdateSupport {
     return super.getRemoteServerUpdateSupport()
   }
-
-  getRemoteServerUpdaterSnapshot(runtimeId: string): RemoteServerUpdaterSnapshot {
+  override getRemoteServerUpdaterSnapshot(runtimeId: string): RemoteServerUpdaterSnapshot {
     return super.getRemoteServerUpdaterSnapshot(runtimeId)
   }
-
-  checkForRemoteServerUpdate(
+  override checkForRemoteServerUpdate(
     runtimeId: string,
     options?: UpdateCheckOptions
   ): RemoteServerUpdaterSnapshot {
     return super.checkForRemoteServerUpdate(runtimeId, options)
   }
-
-  downloadRemoteServerUpdate(runtimeId: string): RemoteServerUpdaterSnapshot {
+  override downloadRemoteServerUpdate(runtimeId: string): RemoteServerUpdaterSnapshot {
     return super.downloadRemoteServerUpdate(runtimeId)
   }
-
-  installRemoteServerUpdate(
+  override installRemoteServerUpdate(
     runtimeId: string,
     options?: RemoteServerUpdateInstallOptions
   ): RemoteServerUpdateInstallResult {
     return super.installRemoteServerUpdate(runtimeId, options)
   }
-
-  resolveUpdateInstallMode(isServeMode: boolean): UpdateInstallMode {
+  override resolveUpdateInstallMode(isServeMode: boolean): UpdateInstallMode {
     return super.resolveUpdateInstallMode(isServeMode)
   }
-
-  async getLinuxPackageInstallInstructions(): Promise<LinuxPackageInstallInstructions> {
+  override getLinuxPackageInstallInstructions(): Promise<LinuxPackageInstallInstructions> {
     return super.getLinuxPackageInstallInstructions()
   }
-
-  async showLinuxPackage(): Promise<void> {
+  override showLinuxPackage(): Promise<void> {
     return super.showLinuxPackage()
   }
-
-  async listAvailableReleaseBuilds(
+  override listAvailableReleaseBuilds(
     channel: ReleaseChannel,
     options?: ReleaseBuildListOptions
   ): Promise<ReleaseBuild[]> {
     return super.listAvailableReleaseBuilds(channel, options)
   }
-
-  dismissNudge(): void {
+  override dismissNudge(): void {
     super.dismissNudge()
   }
-
-  dismissAvailableUpdate(): void {
+  override dismissAvailableUpdate(): void {
     super.dismissAvailableUpdate()
   }
 
@@ -198,38 +199,24 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
       return
     }
 
-    const autoUpdater = this.getAutoUpdater()
-    configureMacShipItScheduling()
-    // Start automatic downloads after Orca publishes the offer and finishes release checks.
-    autoUpdater.autoDownload = false
-    if (this.activeUpdateSource === 'release') {
-      autoUpdater.allowDowngrade = false
-      autoUpdater.disableDifferentialDownload = false
-    }
-    // Implicit quit install requires interactive mode and an explicit non-root/AppImage marker; serve requires handoff.
-    this.implicitInstallOnQuit =
-      this.updateInstallMode === 'interactive' && getLinuxPackageType() === 'non-root'
-    autoUpdater.autoInstallOnAppQuit = false
-    this.applyTeamPolicyBeforeQuit()
-    // MacUpdater ignores quitAndInstall arguments; only the surviving CLI supervisor may relaunch serve.
-    autoUpdater.autoRunAppAfterInstall = this.updateInstallMode === 'interactive'
-    // Keep native updater diagnostics visible through local logging.
-    autoUpdater.logger = createUpdaterDiagnosticLogger() as never
-    const installDirectory = resolveWindowsUpdateInstallDirectory(
-      process.platform,
-      process.execPath
-    )
-    if (installDirectory) {
-      // NsisUpdater reads installDirectory, which the cross-platform AppUpdater type omits.
-      Object.assign(autoUpdater, { installDirectory })
+    this.configuredFeedUrl = resolveConfiguredUpdateFeedUrl(opts?.customFeedUrl)
+    if (!this.configuredFeedUrl && this.activeUpdateSource === 'release') {
+      // Cleanroom builds never auto-update from upstream github.com/stablyai/orca.
+      this.clearAutomaticUpdateTimers()
+      this.cancelInFlightBackgroundUpdateCheck()
+      return
     }
 
-    // Security: never re-add a verifyUpdateCodeSignature override — a no-op disables electron-updater's built-in Authenticode check and accepts any installer.
-    if (this.activeUpdateSource === 'release') {
-      autoUpdater.setFeedURL(
-        getGenericUpdateFeedOptions('https://github.com/stablyai/orca/releases/latest/download')
-      )
-    }
+    const autoUpdater = this.getAutoUpdater()
+    configureMacShipItScheduling()
+    this.implicitInstallOnQuit =
+      this.updateInstallMode === 'interactive' && getLinuxPackageType() === 'non-root'
+    configureAutoUpdaterDefaults(autoUpdater, {
+      isReleaseSource: this.activeUpdateSource === 'release',
+      updateInstallMode: this.updateInstallMode,
+      configuredFeedUrl: this.configuredFeedUrl
+    })
+    this.applyTeamPolicyBeforeQuit()
     if (this.autoUpdaterInitialized) {
       return
     }

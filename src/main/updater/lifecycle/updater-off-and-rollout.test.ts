@@ -80,6 +80,7 @@ describe('updater off/team-disable cancellation and rollout-flags polling', () =
     let mode: AutomaticUpdateMode = 'notify'
     const updater = new UpdaterSetup()
     updater.setupAutoUpdater(null, {
+      customFeedUrl: 'https://updates.deepjoint.example/download',
       getAutomaticUpdateMode: () => mode,
       getLastUpdateCheckAt: Date.now
     })
@@ -107,6 +108,7 @@ describe('updater off/team-disable cancellation and rollout-flags polling', () =
     let onPolicyChanged: (() => void) | undefined
     const updater = new UpdaterSetup()
     updater.setupAutoUpdater(null, {
+      customFeedUrl: 'https://updates.deepjoint.example/download',
       getAutomaticUpdateMode: () => 'notify',
       getTeamUpdatePolicy: () => policy,
       onTeamUpdatePolicyChanged: (listener) => {
@@ -128,6 +130,7 @@ describe('updater off/team-disable cancellation and rollout-flags polling', () =
   it('keeps polling nudge.json for rollout flags when updates are off without launching checks', async () => {
     const updater = new UpdaterSetup()
     updater.setupAutoUpdater(null, {
+      customFeedUrl: 'https://updates.deepjoint.example/download',
       getAutomaticUpdateMode: () => 'off',
       getLastUpdateCheckAt: Date.now
     })
@@ -139,6 +142,21 @@ describe('updater off/team-disable cancellation and rollout-flags polling', () =
     // Polling timer stays armed so rollout flags and kill switches still refresh.
     await vi.advanceTimersByTimeAsync(30 * 60 * 1000)
     expect(fetchNudge).toHaveBeenCalledTimes(2)
+    expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled()
+  })
+
+  it('does not configure upstream feed or launch checks when customFeedUrl is omitted', async () => {
+    autoUpdater.setFeedURL.mockClear()
+    const updater = new UpdaterSetup()
+    updater.setupAutoUpdater(null, {
+      getAutomaticUpdateMode: () => 'auto',
+      getLastUpdateCheckAt: Date.now
+    })
+
+    updater.checkForUpdates()
+    await vi.advanceTimersByTimeAsync(30 * 60 * 1000)
+    expect(autoUpdater.setFeedURL).not.toHaveBeenCalled()
+    expect(fetchNudge).not.toHaveBeenCalled()
     expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled()
   })
 })

@@ -38,7 +38,10 @@ function extractPairingCodeFromUrl(url: string): string | null {
     return null
   }
   // Exact pairing host prevents prefix matches such as orca://pairing from carrying runtime credentials.
-  if (parsed.protocol !== 'orca:' || parsed.hostname !== 'pair') {
+  if (
+    (parsed.protocol !== 'orca:' && parsed.protocol !== 'deepjoint-orca:') ||
+    parsed.hostname !== 'pair'
+  ) {
     return null
   }
   if (parsed.pathname !== '' && parsed.pathname !== '/') {
@@ -61,7 +64,8 @@ export function parsePairingCode(input: string): PairingOffer | null {
     return null
   }
   try {
-    if (trimmed.toLowerCase().startsWith('orca://')) {
+    const lower = trimmed.toLowerCase()
+    if (lower.startsWith('orca://') || lower.startsWith('deepjoint-orca://')) {
       return decodePairingOffer(trimmed)
     }
     return decodePairingBase64(trimmed)

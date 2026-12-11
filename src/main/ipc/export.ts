@@ -3,6 +3,7 @@ import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { writeFile } from 'node:fs/promises'
 import { ExportTimeoutError, htmlToPdf } from '../lib/html-to-pdf'
 import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
+import { isTrustedUIRenderer } from './ui'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import {
   pdfExportFailure,
@@ -23,6 +24,9 @@ export function registerExportHandlers(ipc: IpcHandleRegistrar = ipcMain): void 
   ipc.handle(
     'export:html-to-pdf',
     async (event, args: ExportHtmlToPdfArgs): Promise<ExportHtmlToPdfResult> => {
+      if (!isTrustedUIRenderer(event.sender)) {
+        throw new Error('untrusted_export_renderer')
+      }
       const { html, title } = args
       if (!html.trim()) {
         return pdfExportFailure('noContent')

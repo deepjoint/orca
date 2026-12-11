@@ -7,6 +7,13 @@ import path from 'node:path'
 const scriptDir = import.meta.dirname
 const source = path.join(scriptDir, '../launch/orca-dev.mjs')
 
+if (process.env.ORCA_INSTALL_GLOBAL_DEV_CLI !== '1') {
+  console.log(
+    '[orca-dev] Skipping global /usr/local/bin/orca-dev symlink (set ORCA_INSTALL_GLOBAL_DEV_CLI=1 to opt in).'
+  )
+  process.exit(0)
+}
+
 const commandPath =
   process.platform === 'darwin' || process.platform === 'linux' ? '/usr/local/bin/orca-dev' : null
 

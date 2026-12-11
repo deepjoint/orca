@@ -1,7 +1,8 @@
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, session } from 'electron'
 import { writeFile, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { pathToFileURL } from 'node:url'
 
 export class ExportTimeoutError extends Error {
   constructor(message = 'Export timed out') {
@@ -12,7 +13,42 @@ export class ExportTimeoutError extends Error {
 
 const EXPORT_TIMEOUT_MS = 60_000
 
-// Printing captures the current paint; wait for remote images and image-backed diagrams to load.
+export const PDF_EXPORT_CSP =
+  "default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; font-src data:; media-src 'none'; object-src 'none'; frame-src 'none';"
+
+export function injectExportCspMeta(html: string): string {
+  const metaTag = `<meta http-equiv="Content-Security-Policy" content="${PDF_EXPORT_CSP}">`
+  if (/<head\b[^>]*>/i.test(html)) {
+    return html.replace(/<head\b[^>]*>/i, (match) => `${match}${metaTag}`)
+  }
+  return `<!DOCTYPE html><html><head>${metaTag}</head><body>${html}</body></html>`
+}
+
+export function isAllowedPdfExportRequestUrl(requestUrl: string, allowedFileUrl: string): boolean {
+  let parsedRequest: URL
+  let parsedAllowed: URL
+  try {
+    parsedRequest = new URL(requestUrl)
+    parsedAllowed = new URL(allowedFileUrl)
+  } catch {
+    return false
+  }
+  if (parsedRequest.protocol === 'data:' || parsedRequest.protocol === 'blob:') {
+    return true
+  }
+  if (parsedRequest.protocol === 'about:' && parsedRequest.pathname === 'blank') {
+    return true
+  }
+  if (parsedRequest.protocol !== 'file:') {
+    return false
+  }
+  return (
+    parsedRequest.origin === parsedAllowed.origin &&
+    parsedRequest.pathname === parsedAllowed.pathname
+  )
+}
+
+// Printing captures the current paint; wait for inline data/blob images to decode.
 const WAIT_FOR_IMAGES_SCRIPT = `
 new Promise((resolve) => {
   const imgs = Array.from(document.images || [])
@@ -31,12 +67,15 @@ export async function htmlToPdf(html: string, signal?: AbortSignal): Promise<Buf
   signal?.throwIfAborted()
   const tempDir = app.getPath('temp')
   const tempPath = path.join(tempDir, `orca-export-${randomUUID()}.html`)
+  const tempFileUrl = pathToFileURL(tempPath).href
+  const hardenedHtml = injectExportCspMeta(html)
 
   // Exclusive creation prevents writing through pre-seated symlinks; EEXIST paths belong to someone else.
   try {
-    await writeFile(tempPath, html, {
+    await writeFile(tempPath, hardenedHtml, {
       encoding: 'utf-8',
       flag: 'wx',
+      mode: 0o600,
       ...(signal ? { signal } : {})
     })
   } catch (error) {
@@ -49,14 +88,27 @@ export async function htmlToPdf(html: string, signal?: AbortSignal): Promise<Buf
 
   try {
     signal?.throwIfAborted()
+    const exportSession = session.fromPartition(`pdf-export-${randomUUID()}`, { cache: false })
+    exportSession.webRequest.onBeforeRequest((details, callback) => {
+      callback({ cancel: !isAllowedPdfExportRequestUrl(details.url, tempFileUrl) })
+    })
+
     const win = new BrowserWindow({
       show: false,
       webPreferences: {
+        session: exportSession,
         sandbox: true,
         contextIsolation: true,
         nodeIntegration: false,
-        // Image readiness probes and exported scripts/SVGs need JavaScript within the sandboxed, isolated renderer.
+        webSecurity: true,
+        // Page scripts are blocked by the injected default-src 'none' CSP; isolated-world image probe stays runnable.
         javascript: true
+      }
+    })
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    win.webContents.on('will-navigate', (event, navigationUrl) => {
+      if (!isAllowedPdfExportRequestUrl(navigationUrl, tempFileUrl)) {
+        event.preventDefault()
       }
     })
 
@@ -76,7 +128,7 @@ export async function htmlToPdf(html: string, signal?: AbortSignal): Promise<Buf
           abort()
         }
       })
-      // Bound loading too: a non-yielding document script never fires load completion or failure.
+      // Bound loading too: a non-yielding document never fires load completion or failure.
       const timeoutPromise = new Promise<never>((_resolve, reject) => {
         timer = setTimeout(() => reject(new ExportTimeoutError()), EXPORT_TIMEOUT_MS)
       })
@@ -126,6 +178,7 @@ export async function htmlToPdf(html: string, signal?: AbortSignal): Promise<Buf
       if (!win.isDestroyed()) {
         win.destroy()
       }
+      await exportSession.clearStorageData().catch(() => {})
     }
   } finally {
     await removeOwnTempDocument(tempPath)

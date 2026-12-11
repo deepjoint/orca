@@ -170,6 +170,13 @@ export async function readChromiumBrowserPasswords(input: {
   profileDirectory: string
   getKey?: () => Promise<EncryptionKeyResult | null>
 }): Promise<ChromiumBrowserPasswordsResult> {
+  if (process.env.ORCA_ALLOW_HOST_BROWSER_CREDENTIALS !== '1') {
+    return {
+      ok: false,
+      reason: 'key-unavailable',
+      message: 'Host browser saved-password import is disabled in DeepJoint Orca.'
+    }
+  }
   const def = CHROMIUM_BROWSERS.find((browser) => browser.family === input.browserFamily)
   const root = def ? browserRootPath(def) : null
   if (!def || !root) {

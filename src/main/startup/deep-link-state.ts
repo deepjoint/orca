@@ -22,7 +22,12 @@ export type DeepLink =
   | { kind: 'connector-link'; link: ConnectorLinkDeepLink }
   | { kind: 'access-request'; link: BotAccessRequestDeepLink }
 
-function deepLinkOf(value: string): DeepLink | null {
+function normalizeDeepLinkScheme(value: string): string {
+  return value.replace(/^deepjoint-orca:\/\//i, 'orca://')
+}
+
+function deepLinkOf(rawValue: string): DeepLink | null {
+  const value = normalizeDeepLinkScheme(rawValue)
   const accessRequest = parseBotAccessRequestDeepLink(value)
   if (accessRequest) {
     return { kind: 'access-request', link: accessRequest }

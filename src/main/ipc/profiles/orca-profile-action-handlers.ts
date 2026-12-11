@@ -192,6 +192,12 @@ export function registerOrcaProfileActionHandlers(
       if (args.targetProfileId === current.activeProfileId) {
         throw new Error('active_target_orca_profile_transfer_requires_relaunch')
       }
+      if (isSignInRequiredByManagedPolicy()) {
+        const target = current.profiles.find((profile) => profile.id === args.targetProfileId)
+        if (!target || target.kind === 'local' || !target.cloud) {
+          throw new Error('local_profile_disabled_by_managed_policy')
+        }
+      }
       if (args.mode === 'move' && args.sourceProfileId === current.activeProfileId) {
         // Finish transfer before relaunch side effects so validation failure cannot strand the app quitting.
         const result = await transferActiveProfileProject(

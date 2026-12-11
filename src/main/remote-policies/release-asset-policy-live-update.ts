@@ -4,7 +4,7 @@ import {
   readNodeFileSyncWithinLimit,
   readNodeFileWithinLimit
 } from '../../shared/file-content/node-bounded-file-reader'
-import { getVersionChannel, MAIN_RELEASE_REPO } from '../../shared/updater/release-channel'
+import { getVersionChannel } from '../../shared/updater/release-channel'
 import { writePluginFileAtomically } from '../plugins/installation/plugin-atomic-file-write'
 
 const REFRESH_INTERVAL_MS = 4 * 60 * 60 * 1000
@@ -35,13 +35,25 @@ export function releaseAssetPolicyChannelForAppVersion(
   return channel === 'stable' ? 'stable' : 'next'
 }
 
-// A fixed release-asset URL: no API rate limit, and stable can be switched apart from prereleases.
+function resolveReleaseAssetPolicyBaseUrl(override?: string | null): string | null {
+  const raw =
+    override !== undefined ? override : (process.env.ORCA_RELEASE_ASSET_POLICY_BASE_URL ?? null)
+  const trimmed = raw?.trim().replace(/\/+$/, '')
+  return trimmed ? trimmed : null
+}
+
+// A fixed release-asset URL: requires an explicit DeepJoint base URL so cleanroom builds never poll upstream stablyai/orca.
 export function releaseAssetPolicyDownloadUrl<P extends { revision: number }>(
   spec: ReleaseAssetPolicySpec<P>,
-  channel: ReleaseAssetPolicyChannel
-): string {
+  channel: ReleaseAssetPolicyChannel,
+  baseUrlOverride?: string | null
+): string | null {
+  const baseUrl = resolveReleaseAssetPolicyBaseUrl(baseUrlOverride)
+  if (!baseUrl) {
+    return null
+  }
   const tag = typeof spec.releaseTag === 'string' ? spec.releaseTag : spec.releaseTag(channel)
-  return `https://github.com/${MAIN_RELEASE_REPO}/releases/download/${tag}/${spec.assetName}`
+  return `${baseUrl}/${tag}/${spec.assetName}`
 }
 
 // Shared userData must not apply a prerelease-only switch to stable builds.
@@ -123,6 +135,8 @@ export type ReleaseAssetPolicyLiveUpdateDeps<P> = {
   /** Unpackaged dev and test runs never download. */
   isPackaged: boolean
   fetch: (url: string, init?: RequestInit) => Promise<Response>
+  /** Optional explicit release-asset base URL; omit/unset to disable remote upstream polling. */
+  downloadBaseUrl?: string | null
   /** Each successful download, with the policy now in force: the newer of it and the cache. */
   onFetched?: (policy: P) => void
 }
@@ -153,10 +167,11 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
     if (!this.deps.isPackaged) {
       return
     }
-    this.channel = releaseAssetPolicyChannelForAppVersion(this.deps.appVersion)
-    if (!this.channel) {
+    const channel = releaseAssetPolicyChannelForAppVersion(this.deps.appVersion)
+    if (!channel || !releaseAssetPolicyDownloadUrl(this.spec, channel, this.deps.downloadBaseUrl)) {
       return
     }
+    this.channel = channel
     this.timer = setInterval(() => void this.refresh(), REFRESH_INTERVAL_MS)
     this.timer.unref?.()
     await this.refresh()
@@ -252,8 +267,12 @@ export class ReleaseAssetPolicyLiveUpdater<P extends { revision: number }> {
   }
 
   private async fetchText(channel: ReleaseAssetPolicyChannel): Promise<string | null> {
+    const url = releaseAssetPolicyDownloadUrl(this.spec, channel, this.deps.downloadBaseUrl)
+    if (!url) {
+      return null
+    }
     try {
-      const response = await this.deps.fetch(releaseAssetPolicyDownloadUrl(this.spec, channel), {
+      const response = await this.deps.fetch(url, {
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
       })
       if (!response.ok) {

@@ -1,7 +1,7 @@
 import { BrowserWindow, ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import { STAR_NAG_INITIAL_THRESHOLD } from '../../shared/feature-education/star-nag/star-nag-threshold'
-import { checkOrcaStarred } from '../github/client/fetch/orca-star'
+import { checkOrcaStarred, isUpstreamStarNagEnabled } from '../github/client/fetch/orca-star'
 import type { Store } from '../persistence/loading-store/store'
 import type { StatsCollector } from '../stats/collector'
 import { track } from '../telemetry/client'
@@ -55,6 +55,9 @@ export class StarNagService {
   }
 
   start(): void {
+    if (!isUpstreamStarNagEnabled()) {
+      return
+    }
     ensureStarNagBaseline(this.store, this.stats)
     this.disposeStatsListener = this.stats.onAgentStarted((total) => {
       this.handleAgentSpawned(total)
@@ -99,7 +102,7 @@ export class StarNagService {
     source: StarNagPromptSource,
     surface: StarNagSurface = 'card'
   ): Promise<boolean> {
-    if (this.promptVisible || this.evaluating) {
+    if (!isUpstreamStarNagEnabled() || this.promptVisible || this.evaluating) {
       return false
     }
     this.setEvaluating(true)
@@ -202,7 +205,7 @@ export class StarNagService {
   }
 
   private async prepareAgentValueMoment(): Promise<AgentValueMomentPreparation> {
-    return this.agentValueMoment.prepare()
+    return isUpstreamStarNagEnabled() ? this.agentValueMoment.prepare() : { status: 'skipped' }
   }
 
   private showPreparedAgentValueMoment(): void {
@@ -322,7 +325,7 @@ export class StarNagService {
   }
 
   private forceShow(): void {
-    if (this.promptVisible) {
+    if (!isUpstreamStarNagEnabled() || this.promptVisible) {
       return
     }
     if (this.evaluating) {

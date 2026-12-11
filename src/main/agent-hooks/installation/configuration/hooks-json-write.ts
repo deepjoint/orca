@@ -26,11 +26,11 @@ export function writeHooksJson(
   // Unique temp paths isolate concurrent writers and preserve the original on write failure.
   const tmpPath = join(dir, `.${Date.now()}-${randomUUID()}.tmp`)
   const serialized = options?.serialized ?? `${JSON.stringify(config, null, 2)}\n`
-  // Preserve owner-only permissions: agent configs can contain API keys.
+  // Preserve owner-only permissions: agent configs can contain API keys; new files default to 0o600.
   const existingMode =
     options?.preserveMode !== false && existsSync(writePath)
       ? statSync(writePath).mode & 0o777
-      : options?.defaultMode
+      : (options?.defaultMode ?? 0o600)
 
   // Identical reinstalls must not rotate away the last recoverable backup.
   if (existsSync(writePath)) {

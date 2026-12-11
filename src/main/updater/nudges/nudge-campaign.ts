@@ -9,8 +9,12 @@ export type NudgeConfig = {
 }
 
 export async function fetchNudge(): Promise<NudgeConfig | null> {
+  const customNudgeUrl = process.env.ORCA_NUDGE_CAMPAIGN_URL?.trim()
+  if (!customNudgeUrl) {
+    return null
+  }
   try {
-    const res = await net.fetch('https://orca.dev/whats-new/nudge.json', {
+    const res = await net.fetch(customNudgeUrl, {
       signal: AbortSignal.timeout(5000)
     })
     if (!res.ok) {

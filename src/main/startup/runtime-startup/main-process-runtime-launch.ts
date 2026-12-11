@@ -28,6 +28,9 @@ import { mainProcessState as state } from '../main-process-state'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { scheduleAgentLaunchRecordWarmup } from '../agent-accounts/agent-launch-record-warmup'
 import { beginChatJournalStartup, chatJournalHostServing } from './chat-journal-startup'
+import { shouldExposeRuntimeNetworkByDefault } from './runtime-network-exposure-policy'
+
+export { shouldExposeRuntimeNetworkByDefault }
 
 type RuntimeService = NonNullable<typeof state.core.runtime>
 
@@ -45,6 +48,12 @@ function installRuntimeRpc(
   migrateMobilePairingDataToCanonicalUserDataPath(app.getPath('userData'))
   // Use OS-assigned ports for concurrent E2E Electron instances to avoid EADDRINUSE.
   const isE2E = Boolean(process.env.ORCA_E2E_USER_DATA_DIR)
+  const exposeNetworkByDefault = shouldExposeRuntimeNetworkByDefault({
+    serveOptions,
+    isPackaged: app.isPackaged,
+    mode: import.meta.env.MODE,
+    env: process.env
+  })
   const requestedE2EWsPort = process.env.ORCA_E2E_RUNTIME_WS_PORT
   const e2eWsPort = requestedE2EWsPort === undefined ? 0 : Number(requestedE2EWsPort)
   if (isE2E && (!Number.isInteger(e2eWsPort) || e2eWsPort < 0 || e2eWsPort > 65_535)) {
@@ -62,8 +71,8 @@ function installRuntimeRpc(
     // Pairing must use pre-setName canonical userData or restarts can lose devices.
     userDataPath: getCanonicalUserDataPath(),
     enableWebSocket: true,
-    // STA-2370: desktop stays loopback until pairing; serve explicitly opts into remote access and E2E needs harness-wide bind.
-    exposeNetworkByDefault: Boolean(serveOptions) || isE2E,
+    // STA-2370: desktop stays loopback until pairing; serve explicitly opts into remote access and E2E requires unpackaged e2e mode.
+    exposeNetworkByDefault,
     onRemoteRuntimeClientReady: installRemoteHooks && {
       notify: installRemoteHooks,
       // A default serve link is also used by local browsers. A configured address can front a tunnel.

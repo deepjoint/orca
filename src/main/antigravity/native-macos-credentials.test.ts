@@ -56,17 +56,27 @@ it('fingerprints agy’s keychain item from its attributes alone, changing when 
   }
 })
 
-it('reports a refused or unanswered keychain write as keychain access, and other failures as not', async () => {
+it('blocks in-place host keychain overwrite by default and classifies security exit codes when opted in', async () => {
   const login = JSON.stringify({ access_token: 'a', refresh_token: 'r', token_type: 'Bearer' })
-  for (const code of [36, 51, 128]) {
-    answer({ code })
-    await expect(writeAntigravityMacOSCredential(login)).rejects.toBeInstanceOf(
-      AntigravityKeychainAccessError
-    )
+  await expect(writeAntigravityMacOSCredential(login)).rejects.toThrow(
+    /Host macOS Keychain credential overwrite is disabled/
+  )
+  expect(runProcess).not.toHaveBeenCalled()
+
+  vi.stubEnv('ORCA_ALLOW_HOST_KEYCHAIN_WRITE', '1')
+  try {
+    for (const code of [36, 51, 128]) {
+      answer({ code })
+      await expect(writeAntigravityMacOSCredential(login)).rejects.toBeInstanceOf(
+        AntigravityKeychainAccessError
+      )
+    }
+    answer({ code: 1 })
+    const other = await writeAntigravityMacOSCredential(login).catch((error: unknown) => error)
+    expect(other).not.toBeInstanceOf(AntigravityKeychainAccessError)
+  } finally {
+    vi.unstubAllEnvs()
   }
-  answer({ code: 1 })
-  const other = await writeAntigravityMacOSCredential(login).catch((error: unknown) => error)
-  expect(other).not.toBeInstanceOf(AntigravityKeychainAccessError)
 })
 
 it('reports a locked macOS keychain as locked even when the item attribute lookup succeeds', async () => {

@@ -47,7 +47,10 @@ it.runIf(process.platform === 'darwin')(
     // Keep the unrelated nudge fetch inside its startup cooldown.
     vi.useFakeTimers({ now: 0 })
     const updater = new UpdaterSetup()
-    updater.setupAutoUpdater(null, { getLastUpdateCheckAt: () => Date.now() })
+    updater.setupAutoUpdater(null, {
+      customFeedUrl: 'https://updates.deepjoint.example/download',
+      getLastUpdateCheckAt: () => Date.now()
+    })
 
     updater.checkForUpdatesFromMenu()
     await vi.advanceTimersByTimeAsync(0)

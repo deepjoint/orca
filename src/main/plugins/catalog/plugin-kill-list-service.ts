@@ -23,6 +23,7 @@ type PluginKillListFetcher = () => Promise<PluginKillList>
 export class PluginKillListService {
   private readonly store: PluginKillListStore
   private readonly fetcher: PluginKillListFetcher
+  private readonly hasExplicitFetcher: boolean
   private readonly listeners = new Set<() => void>()
   private currentList: PluginKillList | null = null
   private loadPromise: Promise<void> | null = null
@@ -37,7 +38,16 @@ export class PluginKillListService {
     fetcher?: PluginKillListFetcher
   }) {
     this.store = options.store ?? new PluginKillListStore(options.pluginsDataDir)
-    this.fetcher = options.fetcher ?? (() => fetchPluginKillList())
+    this.hasExplicitFetcher = Boolean(options.fetcher)
+    this.fetcher =
+      options.fetcher ??
+      (() => {
+        const customUrl = process.env.ORCA_PLUGIN_KILL_LIST_URL?.trim()
+        if (!customUrl) {
+          return Promise.resolve(this.currentList ?? emptyKillList())
+        }
+        return fetchPluginKillList(fetch, customUrl)
+      })
   }
 
   async initialize(): Promise<void> {
@@ -103,7 +113,7 @@ export class PluginKillListService {
 
   /** Keeps a background refresh running while plugins are on; stops it when they are off. */
   syncPeriodicRefresh(enabled: boolean, intervalMs = PLUGIN_KILL_LIST_REFRESH_INTERVAL_MS): void {
-    if (!enabled) {
+    if (!enabled || (!this.hasExplicitFetcher && !process.env.ORCA_PLUGIN_KILL_LIST_URL?.trim())) {
       this.dispose()
       return
     }

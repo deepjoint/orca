@@ -29,7 +29,11 @@ export async function fetchChangelog(
   incomingVersion: string,
   localVersion: string
 ): Promise<ChangelogData | null> {
-  const res = await net.fetch('https://orca.dev/whats-new/changelog.json', {
+  const customChangelogUrl = process.env.ORCA_CHANGELOG_FEED_URL?.trim()
+  if (!customChangelogUrl) {
+    return null
+  }
+  const res = await net.fetch(customChangelogUrl, {
     signal: AbortSignal.timeout(5000)
   })
   if (!res.ok) {

@@ -1,5 +1,4 @@
-import { access, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { rm } from 'node:fs/promises'
 import process from 'node:process'
 import {
   getInstalledBunAotRuntimePath,
@@ -9,56 +8,16 @@ import {
 } from '../../shared/runtime/desktop-bun-aot-runtime'
 import type { BunAotRuntimeStatus } from '../../shared/runtime/bun-aot-runtime-contract'
 import { track } from '../telemetry/client'
-import { downloadAndVerifyBunAotBinary } from './bun-aot-runtime-download'
+import {
+  bunAotFileExists as fileExists,
+  bunAotRuntimeDownloadUrl,
+  bunAotRuntimeInstallPath,
+  downloadAndVerifyBunAotBinary,
+  resolveBunAotTarget as resolveTarget
+} from './bun-aot-runtime-download'
 
+export { bunAotRuntimeDownloadUrl, bunAotRuntimeInstallPath }
 export const BUN_AOT_STALL_TIMEOUT_MS = 15_000
-
-type SupportedPlatform = 'darwin' | 'linux' | 'win32'
-type SupportedArch = 'arm64' | 'x64'
-
-function resolveTarget(
-  platform: NodeJS.Platform = process.platform,
-  arch: string = process.arch
-): { platform: SupportedPlatform; arch: SupportedArch } | null {
-  if (platform !== 'darwin' && platform !== 'linux' && platform !== 'win32') {
-    return null
-  }
-  if (arch !== 'arm64' && arch !== 'x64') {
-    return null
-  }
-  return { platform, arch }
-}
-
-export function bunAotRuntimeInstallPath(
-  userDataPath: string,
-  appVersion: string,
-  platform: NodeJS.Platform = process.platform
-): string {
-  const exeSuffix = platform === 'win32' ? '.exe' : ''
-  return join(userDataPath, 'runtime', 'bun-aot', appVersion, `orca-runtime${exeSuffix}`)
-}
-
-export function bunAotRuntimeDownloadUrl(
-  appVersion: string,
-  platform: SupportedPlatform,
-  arch: SupportedArch
-): string {
-  const override = process.env.ORCA_BUN_AOT_RUNTIME_URL?.trim()
-  if (override) {
-    return override
-  }
-  const exeSuffix = platform === 'win32' ? '.exe' : ''
-  return `https://github.com/stablyai/orca/releases/download/v${appVersion}/orca-runtime-${platform}-${arch}${exeSuffix}`
-}
-
-async function fileExists(path: string): Promise<boolean> {
-  try {
-    await access(path)
-    return true
-  } catch {
-    return false
-  }
-}
 
 function trackLifecycle(
   action:
@@ -188,6 +147,14 @@ export class BunAotRuntimeManager {
     }
 
     const url = bunAotRuntimeDownloadUrl(this.appVersion, target.platform, target.arch)
+    if (!url) {
+      return this.publish({
+        state: 'error',
+        error:
+          'Remote Bun AOT runtime download is disabled unless ORCA_BUN_AOT_RUNTIME_URL is configured.',
+        stalledSeconds: 0
+      })
+    }
     const controller = new AbortController()
     this.abortController = controller
     const startedAt = Date.now()
@@ -247,6 +214,23 @@ export class BunAotRuntimeManager {
           this.publish({ state: 'verifying', downloadedBytes: bytes, totalBytes: total })
         }
       })
+      if (controller.signal.aborted) {
+        await rm(installPath, { force: true }).catch(() => {})
+        setInstalledBunAotRuntimePath(null)
+        trackLifecycle('download_cancelled', {
+          duration_ms: Date.now() - startedAt,
+          bytes: this.current.downloadedBytes
+        })
+        return this.publish({
+          state: 'not-installed',
+          downloadedBytes: 0,
+          totalBytes: null,
+          error: null,
+          binaryPath: null,
+          stalledSeconds: 0
+        })
+      }
+      setInstalledBunAotRuntimePath(installPath)
       trackLifecycle('download_succeeded', {
         duration_ms: Date.now() - startedAt,
         bytes: downloadedBytes

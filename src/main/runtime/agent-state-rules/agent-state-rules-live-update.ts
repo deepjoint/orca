@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { readFetchResponseTextWithinLimit } from '../../../shared/network/fetch-response-body'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { getVersionChannel, MAIN_RELEASE_REPO } from '../../../shared/updater/release-channel'
+import { getVersionChannel } from '../../../shared/updater/release-channel'
 import { getMainHttpClient } from '../../network/http-client'
 import { writePluginFileAtomically } from '../../plugins/installation/plugin-atomic-file-write'
 import {
@@ -37,10 +37,24 @@ export function agentStateRulesChannelForAppVersion(
   return channel === 'stable' ? 'stable' : 'next'
 }
 
-// Fixed download URLs avoid API rate limits and latest-release redirects.
-export function agentStateRulesDownloadUrl(channel: AgentStateRulesChannel): string {
+function resolveAgentStateRulesBaseUrl(override?: string | null): string | null {
+  const raw =
+    override !== undefined ? override : (process.env.ORCA_AGENT_STATE_RULES_BASE_URL ?? null)
+  const trimmed = raw?.trim().replace(/\/+$/, '')
+  return trimmed ? trimmed : null
+}
+
+// Fixed download URLs require an explicit base URL so cleanroom builds never poll upstream stablyai/orca.
+export function agentStateRulesDownloadUrl(
+  channel: AgentStateRulesChannel,
+  baseUrlOverride?: string | null
+): string | null {
+  const baseUrl = resolveAgentStateRulesBaseUrl(baseUrlOverride)
+  if (!baseUrl) {
+    return null
+  }
   const tag = `agent-state-rules-engine-${AGENT_STATE_RULES_ENGINE_VERSION}-${channel}`
-  return `https://github.com/${MAIN_RELEASE_REPO}/releases/download/${tag}/agent-state-rules.json`
+  return `${baseUrl}/${tag}/agent-state-rules.json`
 }
 
 // Shared userData must not expose next-only rules to stable builds.
@@ -56,6 +70,7 @@ export type AgentStateRulesLiveUpdateDeps = {
   /** Unpackaged dev and test runs never download. */
   isPackaged: boolean
   fetch: (url: string, init?: RequestInit) => Promise<Response>
+  downloadBaseUrl?: string | null
   readSettings: () => LiveUpdateSettings
   onActivated: (rules: { version: number; source: AgentStateRulesSource }) => void
 }
@@ -113,8 +128,13 @@ export class AgentStateRulesLiveUpdater {
   async start(): Promise<void> {
     this.stop()
     const settings = this.deps.readSettings()
-    const live = this.deps.isPackaged && settings.agentStateRulesLiveUpdates !== false
-    const run = { channel: live ? agentStateRulesChannelForAppVersion(this.deps.appVersion) : null }
+    const rawChannel = agentStateRulesChannelForAppVersion(this.deps.appVersion)
+    const live =
+      this.deps.isPackaged &&
+      settings.agentStateRulesLiveUpdates !== false &&
+      rawChannel !== null &&
+      agentStateRulesDownloadUrl(rawChannel, this.deps.downloadBaseUrl) !== null
+    const run = { channel: live ? rawChannel : null }
     this.run = run
     const overridePath = settings.agentStateRulesPath
     const [override, cached] = await Promise.all([
@@ -178,8 +198,12 @@ export class AgentStateRulesLiveUpdater {
   }
 
   private async fetchText(channel: AgentStateRulesChannel): Promise<string | null> {
+    const url = agentStateRulesDownloadUrl(channel, this.deps.downloadBaseUrl)
+    if (!url) {
+      return null
+    }
     try {
-      const response = await this.deps.fetch(agentStateRulesDownloadUrl(channel), {
+      const response = await this.deps.fetch(url, {
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
       })
       if (!response.ok) {
