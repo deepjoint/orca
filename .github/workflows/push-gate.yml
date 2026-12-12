@@ -1,0 +1,40 @@
+# Reusable private-repo gate: decide whether a default-branch push still
+# needs the same tests that already ran on a verified green PR merge.
+name: Push gate
+
+on:
+  workflow_call:
+    outputs:
+      run_ci:
+        description: 'true when full CI must still run on this push'
+        value: ${{ jobs.verify.outputs.run_ci }}
+      reason:
+        description: 'short machine-readable reason for the decision'
+        value: ${{ jobs.verify.outputs.reason }}
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: Verify whether this push already has a green merged PR
+    runs-on: ubuntu-slim
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    outputs:
+      run_ci: ${{ steps.decide.outputs.run_ci }}
+      reason: ${{ steps.decide.outputs.reason }}
+    steps:
+      - name: Checkout gate scripts
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          sparse-checkout: config/scripts/ci/push-gate
+      - name: Decide whether to run CI
+        id: decide
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: python3 config/scripts/ci/push-gate/verify_pr_merge.py

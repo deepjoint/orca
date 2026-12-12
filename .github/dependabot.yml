@@ -1,6 +1,13 @@
 version: 2
 updates:
-  # Automate only bundled ripgrep’s single pin; its hash invalidates SSH cache. Other dependency updates stay manual.
+  # Keep pinned GitHub Actions commit SHAs updated automatically with security/minor releases.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 5
+
+  # Automate only bundled ripgrep's single pin; other npm/cargo workspaces sync explicitly with upstream baselines.
   - package-ecosystem: npm
     directory: /
     schedule:

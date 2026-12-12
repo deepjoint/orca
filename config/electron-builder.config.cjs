@@ -323,11 +323,6 @@ module.exports = {
   protocols: [{ name: 'DeepJoint Orca', schemes: ['deepjoint-orca'] }],
   releaseInfo: createUpdateManifestReleaseInfo(),
   toolsets: { appimage: '1.0.3' },
-  // Temporary while on SignPath quota: omit the INTEGRITY/ELECTRONASAR resource from Orca.exe
-  // so Orca.exe stays byte-identical across patch releases and hits the signed PE cache.
-  // Re-enable once Windows signing moves to Azure Artifact Signing.
-  // electron-builder only accepts disableAsarIntegrity at top level, so scope it to Windows builds.
-  ...(isWindowsBuild ? { disableAsarIntegrity: true } : {}),
   ...(Object.keys(extraMetadata).length > 0 ? { extraMetadata } : {}),
   directories: {
     buildResources: 'resources/build'

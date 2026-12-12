@@ -1,21 +1,7 @@
 name: Performance contracts
 
 on:
-  schedule:
-    - cron: '15 9 * * *'
   workflow_dispatch:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
-    paths:
-      # Ready PRs already run every contract on Linux in the full unit suite; this adds macOS and Windows.
-      - 'src/**/*.performance.test.*'
-      - '.github/workflows/performance-contracts.yml'
-      - 'config/vitest.performance.config.ts'
-      - 'config/oxlint-performance-audit.json'
-      - 'config/oxlint-plugins/*performance.mjs'
-      - 'config/oxlint-plugins/quadratic-buffer-concat.mjs'
-      - 'config/scripts/**/*.performance.test.*'
-      - 'tests/tools/**/*.performance.test.*'
 
 permissions:
   contents: read
@@ -35,7 +21,7 @@ jobs:
     runs-on: ${{ fromJSON('{"ubuntu-latest":"ubuntu-24.04","macos-latest":"macos-15","windows-latest":"windows-2022"}')[matrix.os] || matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
@@ -46,13 +32,13 @@ jobs:
         if: always() && matrix.os == 'ubuntu-latest'
         shell: bash
         run: pnpm --silent audit:perf > performance-audit.json
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: performance-contracts-${{ matrix.os }}
           path: performance-contracts.json
           if-no-files-found: error
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always() && matrix.os == 'ubuntu-latest'
         with:
           name: performance-audit

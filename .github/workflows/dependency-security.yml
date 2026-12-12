@@ -1,6 +1,25 @@
 name: Dependency security
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - '**/package.json'
+      - '**/pnpm-lock.yaml'
+      - '**/pnpm-workspace.yaml'
+      - '**/.npmrc'
+      - 'native/**/Cargo.toml'
+      - 'native/**/Cargo.lock'
+      - 'config/dependency-security-exceptions.json'
+      - 'config/cargo-deny.toml'
+      - 'config/scripts/dependency-security/**'
+      - 'config/scripts/tool-invocation/pnpm-cli-invocation.mjs'
+      - 'config/pnpmfile.cjs'
+      - '**/patches/**'
+      - '.github/workflows/dependency-security.yml'
+      - '.github/actions/install-node-dependencies/**'
+      - '.github/actions/prepare-dependency-audit/**'
+      - 'src/packages/process-host/**'
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
@@ -17,7 +36,6 @@ on:
       - 'config/pnpmfile.cjs'
       - '**/patches/**'
       - '.github/workflows/dependency-security.yml'
-      - '.github/workflows/release-cut.yml'
       - '.github/actions/install-node-dependencies/**'
       - '.github/actions/prepare-dependency-audit/**'
       - 'src/packages/process-host/**'
@@ -44,12 +62,24 @@ env:
   ORCA_BACKGROUND_LAUNCH: '1'
 
 jobs:
+  push-gate:
+    if: github.event_name == 'push' && github.event.head_commit.committer.email == 'noreply@github.com'
+    uses: ./.github/workflows/push-gate.yml
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+
   javascript:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    needs: [push-gate]
+    if: >-
+      always() && !cancelled() &&
+      (github.event_name != 'pull_request' || github.event.pull_request.draft != true) &&
+      (github.event_name != 'push' || needs.push-gate.result != 'success' || needs.push-gate.outputs.run_ci != 'false')
     runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
@@ -70,23 +100,31 @@ jobs:
           else
             pnpm check:dependencies
           fi
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: dependency-security-javascript
           path: tmp/dependency-security/*.json
           if-no-files-found: error
+      - name: Enforce JavaScript dependency audit result
+        if: always() && steps.audit.outcome != 'success'
+        shell: bash
+        run: exit 1
 
   rust:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    needs: [push-gate]
+    if: >-
+      always() && !cancelled() &&
+      (github.event_name != 'pull_request' || github.event.pull_request.draft != true) &&
+      (github.event_name != 'push' || needs.push-gate.result != 'success' || needs.push-gate.outputs.run_ci != 'false')
     runs-on: ${{ inputs.runner || 'ubuntu-24.04' }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ github.workflow_sha }}
           persist-credentials: false
-      - uses: actions/cache@v5
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         id: scanner
         with:
           path: ~/.cargo/bin/cargo-deny
@@ -112,9 +150,13 @@ jobs:
             cargo deny --manifest-path "$manifest" --locked --config "$GITHUB_WORKSPACE/config/cargo-deny.toml" check advisories 2>&1 | tee "$report_dir/$name.log" || status=1
           done
           exit "$status"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: dependency-security-rust
           path: tmp/dependency-security/*.log
           if-no-files-found: error
+      - name: Enforce native Rust dependency audit result
+        if: always() && steps.audit.outcome != 'success'
+        shell: bash
+        run: exit 1
