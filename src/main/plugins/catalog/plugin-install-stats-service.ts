@@ -23,6 +23,7 @@ type PluginInstallStatsFetcher = () => Promise<PluginInstallStats>
 export class PluginInstallStatsService {
   private readonly filePath: string
   private readonly fetcher: PluginInstallStatsFetcher
+  private readonly hasExplicitFetcher: boolean
   private readonly isFetchAllowed: () => boolean
   private readonly now: () => number
   private readonly listeners = new Set<() => void>()
@@ -39,7 +40,16 @@ export class PluginInstallStatsService {
   }) {
     this.filePath = join(options.pluginsDataDir, 'plugin-install-stats.json')
     this.isFetchAllowed = options.isFetchAllowed
-    this.fetcher = options.fetcher ?? (() => fetchPluginInstallStats())
+    this.hasExplicitFetcher = Boolean(options.fetcher)
+    this.fetcher =
+      options.fetcher ??
+      (() => {
+        const customUrl = process.env.ORCA_PLUGIN_INSTALL_STATS_URL?.trim()
+        if (!customUrl) {
+          return Promise.resolve({ generatedAt: null, installs: {} })
+        }
+        return fetchPluginInstallStats(fetch, customUrl)
+      })
     this.now = options.now ?? Date.now
   }
 
@@ -80,7 +90,12 @@ export class PluginInstallStatsService {
   }
 
   private refreshIfStale(): void {
-    if (this.inFlight || this.now() < this.nextFetchAt || !this.isFetchAllowed()) {
+    if (
+      (!this.hasExplicitFetcher && !process.env.ORCA_PLUGIN_INSTALL_STATS_URL?.trim()) ||
+      this.inFlight ||
+      this.now() < this.nextFetchAt ||
+      !this.isFetchAllowed()
+    ) {
       return
     }
     this.inFlight = this.performRefresh()

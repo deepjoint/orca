@@ -11,7 +11,7 @@ export type AgentStatusHooksSettings =
 export function isAgentStatusHooksEnabled(
   settings: Partial<Pick<GlobalSettings, 'agentStatusHooksEnabled'>> | null | undefined
 ): boolean {
-  return settings?.agentStatusHooksEnabled !== false
+  return settings?.agentStatusHooksEnabled === true
 }
 
 // Why: turning an agent off removes its hooks, so any install that reads only the global switch writes them back.

@@ -9,6 +9,11 @@ import {
 export const PLUGIN_INSTALL_LINK_MAX_LENGTH = 2048
 const CATALOG_URL_MAX_LENGTH = 512
 const PLUGIN_INSTALL_LINK_PREFIX = 'orca://plugins'
+const DEEPJOINT_PLUGIN_INSTALL_LINK_PREFIX = 'deepjoint-orca://plugins'
+
+function normalizePluginLinkScheme(value: string): string {
+  return value.trim().replace(/^deepjoint-orca:\/\//i, 'orca://')
+}
 
 export const COMMUNITY_MARKETPLACE_GIT_SOURCE: PluginMarketplaceGitSource = {
   kind: 'git',
@@ -25,11 +30,14 @@ export type PluginInstallLink = { pluginKey: string; catalog: PluginInstallLinkC
 
 /** True for anything shaped like a plugin link, valid or not, so a malformed one still reaches the error toast. */
 export function isPluginInstallLinkArgument(value: string): boolean {
-  const lower = value
-    .trim()
-    .slice(0, PLUGIN_INSTALL_LINK_PREFIX.length + 1)
-    .toLowerCase()
-  return lower === `${PLUGIN_INSTALL_LINK_PREFIX}/` || lower === `${PLUGIN_INSTALL_LINK_PREFIX}?`
+  const trimmed = value.trim().toLowerCase()
+  for (const prefix of [PLUGIN_INSTALL_LINK_PREFIX, DEEPJOINT_PLUGIN_INSTALL_LINK_PREFIX]) {
+    const head = trimmed.slice(0, prefix.length + 1)
+    if (head === `${prefix}/` || head === `${prefix}?`) {
+      return true
+    }
+  }
+  return false
 }
 
 export function pluginInstallLinkFromArguments(argv: readonly string[]): string | null {
@@ -59,7 +67,7 @@ export function parsePluginInstallLink(value: string): PluginInstallLink | null 
   }
   let url: URL
   try {
-    url = new URL(value.trim())
+    url = new URL(normalizePluginLinkScheme(value))
   } catch {
     return null
   }

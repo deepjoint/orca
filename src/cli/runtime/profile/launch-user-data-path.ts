@@ -14,7 +14,7 @@ export function resolveLaunchUserDataPath(env: NodeJS.ProcessEnv = process.env):
   }
   if (launchesDevApp(env)) {
     return resolve(
-      env.ORCA_DEV_USER_DATA_PATH || join(dirname(getPlatformUserDataPath()), 'orca-dev')
+      env.ORCA_DEV_USER_DATA_PATH || join(dirname(getPlatformUserDataPath()), 'deepjoint-orca-dev')
     )
   }
   return getPlatformUserDataPath()

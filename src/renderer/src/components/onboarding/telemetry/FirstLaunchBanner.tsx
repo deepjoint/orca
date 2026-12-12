@@ -109,11 +109,11 @@ export function FirstLaunchBanner({
           {t('auto.components.FirstLaunchBanner.94cc673726', 'Got it')}
         </Button>
       </div>
-      {/* Dismiss persists opt-in; it does more than hide the notice. */}
+      {/* Dismissing via X must never silently opt the user into telemetry. */}
       <button
         type="button"
         aria-label={t('auto.components.FirstLaunchBanner.b9e1b966c7', 'Dismiss notice')}
-        onClick={handleAcknowledge}
+        onClick={handleTurnOff}
         disabled={inFlight}
         className="absolute right-1.5 top-1.5 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
       >

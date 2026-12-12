@@ -13,8 +13,16 @@ let inFlightStarCheck: Promise<boolean | null> | null = null
 let cachedStarCheck: { value: boolean | null; expiresAt: number } | null = null
 let starCheckGeneration = 0
 
+export function isUpstreamStarNagEnabled(): boolean {
+  return process.env.ORCA_ENABLE_UPSTREAM_STAR_NAG === '1'
+}
+
 /** null means the star state could not be determined. */
 export function checkOrcaStarred(): Promise<boolean | null> {
+  if (!isUpstreamStarNagEnabled()) {
+    // Cleanroom builds never invoke the user's logged-in `gh` CLI to probe upstream star status.
+    return Promise.resolve(true)
+  }
   if (cachedStarCheck && cachedStarCheck.expiresAt > Date.now()) {
     return Promise.resolve(cachedStarCheck.value)
   }
@@ -68,6 +76,9 @@ async function runOrcaStarredCheck(): Promise<boolean | null> {
 }
 
 export async function starOrca(): Promise<boolean> {
+  if (!isUpstreamStarNagEnabled()) {
+    return false
+  }
   await acquire()
   try {
     // Starring is always a click, so it may start the stopped distro its gh lives in (E9).

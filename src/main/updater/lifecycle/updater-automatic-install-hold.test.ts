@@ -73,6 +73,7 @@ describe('automatic install held for live sessions', () => {
   it('keeps a held update ready, then installs it on a later check once sessions end', async () => {
     const updater = new UpdaterSetup()
     updater.setupAutoUpdater(null, {
+      customFeedUrl: 'https://updates.deepjoint.example/download',
       getAutomaticUpdateMode: () => 'auto',
       getLastUpdateCheckAt: Date.now
     })

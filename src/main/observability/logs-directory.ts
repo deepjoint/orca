@@ -10,12 +10,12 @@ function getUserDataDir(): string {
   }
   const home = homedir()
   if (platform() === 'darwin') {
-    return join(home, 'Library', 'Application Support', 'Orca')
+    return join(home, 'Library', 'Application Support', 'deepjoint-orca')
   }
   if (platform() === 'win32') {
-    return join(process.env.APPDATA ?? home, 'Orca')
+    return join(process.env.APPDATA ?? home, 'deepjoint-orca')
   }
-  return join(home, '.config', 'Orca')
+  return join(home, '.config', 'deepjoint-orca')
 }
 
 export function getLogsDirectory(): string {

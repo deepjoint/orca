@@ -44,7 +44,9 @@ export { shouldOptOutSdkAtInit } from './posthog-transport'
 
 // Compile-time feature flag, independent of the build-identity gate — both must be satisfied to transmit.
 // NOTE: config/scripts/verify-telemetry-constants.mjs greps `const TELEMETRY_ENABLED = true|false`; keep that shape or update its regex.
-const TELEMETRY_ENABLED = true
+const TELEMETRY_ENABLED = false
+const isTelemetryCompileEnabled = (): boolean =>
+  TELEMETRY_ENABLED || Reflect.get(globalThis, 'ORCA_TELEMETRY_COMPILE_ENABLED_FOR_TEST') === true
 
 // Require both CI-injected official build identity and write key; contributor builds fail closed. Vitest bypasses defines and uses globalThis fallbacks.
 const BUILD_IDENTITY: 'stable' | 'rc' | null =
@@ -89,7 +91,7 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
   stopObservingTeamCapabilities = null
   recordSharingAtLaunch(store)
 
-  if (!TELEMETRY_ENABLED || !IS_OFFICIAL_BUILD || BUILD_IDENTITY === null || WRITE_KEY === null) {
+  if (!isTelemetryCompileEnabled() || !IS_OFFICIAL_BUILD || !BUILD_IDENTITY || !WRITE_KEY) {
     return
   }
 
@@ -161,17 +163,14 @@ export const telemetrySettings = (): GlobalSettings['telemetry'] | undefined =>
   storeRef?.getSettings().telemetry
 
 /** Lets producers avoid preparing usage payloads when transmission is disabled. */
-export function isTelemetryEnabled(): boolean {
-  return (
-    IS_OFFICIAL_BUILD &&
-    TELEMETRY_ENABLED &&
-    !shuttingDown &&
-    (posthog ? !posthog.optedOut : postHogStart.isStartDeferred()) &&
-    commonProps !== null &&
-    storeRef !== null &&
-    resolveConsent(storeRef.getSettings()).effective === 'enabled'
-  )
-}
+export const isTelemetryEnabled = (): boolean =>
+  IS_OFFICIAL_BUILD &&
+  isTelemetryCompileEnabled() &&
+  !shuttingDown &&
+  (posthog ? !posthog.optedOut : postHogStart.isStartDeferred()) &&
+  commonProps !== null &&
+  storeRef !== null &&
+  resolveConsent(storeRef.getSettings()).effective === 'enabled'
 
 export function onTelemetryAvailable(listener: () => void): () => void {
   telemetryAdmissionListeners.add(listener)
@@ -179,7 +178,7 @@ export function onTelemetryAvailable(listener: () => void): () => void {
 }
 
 export function track<N extends events.EventName>(name: N, props: events.EventProps<N>): boolean {
-  if (!IS_OFFICIAL_BUILD || !TELEMETRY_ENABLED) {
+  if (!IS_OFFICIAL_BUILD || !isTelemetryCompileEnabled()) {
     return false
   }
 
@@ -319,15 +318,17 @@ export async function persistBannerAcknowledgeWithoutEmitting(): Promise<void> {
   if (!storeRef) {
     return
   }
-  const settings = storeRef.getSettings()
+  const enabled = isTelemetryCompileEnabled()
   storeRef.updateSettings(
-    { telemetry: telemetryWithOptIn(settings, true) },
+    { telemetry: telemetryWithOptIn(storeRef.getSettings(), enabled) },
     { notifyListeners: true }
   )
+  if (!enabled) {
+    return
+  }
   if (posthog && !isConsentEnvOverridden()) {
     await posthog.optIn()
   }
-  // Banner resolution is first app_opened eligibility; re-enable SDK before capture.
   trackAppOpenedOnce()
   telemetryAdmissionListeners.forEach((listener) => listener())
 }
@@ -348,15 +349,11 @@ export async function shutdownTelemetry(): Promise<void> {
   stopObservingTeamCapabilities = null
   const instance = postHogStart.hasSendableHeldCaptures() ? await startPostHogClient() : posthog
   postHogStart.resetStart()
-  if (!instance) {
-    return
-  }
-  try {
-    // Bound quit delay to two seconds.
-    await instance.shutdown(2_000)
-  } catch (err) {
-    // Telemetry failure must never prevent quit.
-    console.warn('[telemetry] shutdown error (ignored):', err)
+  if (instance) {
+    // Telemetry failure must never prevent quit; bound quit delay to two seconds.
+    await instance.shutdown(2_000).catch((err: unknown) => {
+      console.warn('[telemetry] shutdown error (ignored):', err)
+    })
   }
 }
 

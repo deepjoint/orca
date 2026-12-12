@@ -31,11 +31,18 @@ async function runKeychainCommand(
   return result.stdout.trim()
 }
 
+function isHostBrowserCredentialAccessAllowed(): boolean {
+  return process.env.ORCA_ALLOW_HOST_BROWSER_CREDENTIALS === '1'
+}
+
 export async function getEncryptionKey(
   keychainService: string,
   keychainAccount: string,
   browser?: Pick<DetectedBrowser, 'family'>
 ): Promise<EncryptionKeyResult | null> {
+  if (!isHostBrowserCredentialAccessAllowed()) {
+    return null
+  }
   if (process.platform === 'darwin') {
     return getMacEncryptionKey(keychainService, keychainAccount)
   }
@@ -61,6 +68,9 @@ export async function getMacEncryptionKey(
   keychainService: string,
   keychainAccount: string
 ): Promise<EncryptionKeyResult | null> {
+  if (!isHostBrowserCredentialAccessAllowed()) {
+    return null
+  }
   try {
     const raw = await runKeychainCommand(
       'security',
@@ -89,6 +99,9 @@ export async function getLinuxEncryptionKey(
   applications: string | readonly string[] = keychainAccount.toLowerCase().replaceAll(' ', ''),
   kwalletEntry?: { service: string; folder: string }
 ): Promise<EncryptionKeyResult | null> {
+  if (!isHostBrowserCredentialAccessAllowed()) {
+    return null
+  }
   // Linux v10 uses "peanuts"; v11 requires OS key storage, and CBC cannot authenticate a wrong key.
   const v10Key = pbkdf2Sync('peanuts', PBKDF2_SALT, 1, PBKDF2_KEY_LENGTH, 'sha1')
   const appNames = typeof applications === 'string' ? [applications] : applications
@@ -162,6 +175,9 @@ export async function getLinuxEncryptionKey(
 export async function getWindowsEncryptionKey(
   browser: Pick<DetectedBrowser, 'family'>
 ): Promise<EncryptionKeyResult | null> {
+  if (!isHostBrowserCredentialAccessAllowed()) {
+    return null
+  }
   const browserDef = CHROMIUM_BROWSERS.find((b) => b.family === browser.family)
   if (!browserDef) {
     return null

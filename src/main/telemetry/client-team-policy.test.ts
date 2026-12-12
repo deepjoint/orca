@@ -155,6 +155,7 @@ describe('telemetry client live teamPolicy.disableTelemetry sync', () => {
     }
     vi.stubGlobal('ORCA_BUILD_IDENTITY', 'stable')
     vi.stubGlobal('ORCA_POSTHOG_WRITE_KEY', 'phc_test_write_key')
+    vi.stubGlobal('ORCA_TELEMETRY_COMPILE_ENABLED_FOR_TEST', true)
   })
 
   afterEach(() => {
@@ -273,6 +274,23 @@ describe('telemetry client live teamPolicy.disableTelemetry sync', () => {
 
     stopListening()
     await shutdownTelemetry()
+    expect(fakeInstances).toHaveLength(0)
+  })
+
+  it('stays disabled in cleanroom builds even when official build identity and write key are present', async () => {
+    vi.stubGlobal('ORCA_TELEMETRY_COMPILE_ENABLED_FOR_TEST', undefined)
+    const { initTelemetry, isTelemetryEnabled, persistBannerAcknowledgeWithoutEmitting, track } =
+      await import('./client')
+    const store = makeStore()
+    let scheduled = false
+    initTelemetry(store, () => {
+      scheduled = true
+    })
+    expect(scheduled).toBe(false)
+    expect(isTelemetryEnabled()).toBe(false)
+    expect(track('app_opened', {})).toBe(false)
+    await persistBannerAcknowledgeWithoutEmitting()
+    expect(store.getSettings().telemetry?.optedIn).toBe(false)
     expect(fakeInstances).toHaveLength(0)
   })
 })
