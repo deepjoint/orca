@@ -752,6 +752,12 @@ jobs:
         with:
           native-runtime: node
 
+      - name: Fall back to upstream baseline commit when fork has no release tags
+        run: |
+          if [ -z "$(git tag -l 'v*.*.*')" ]; then
+            echo "ORCA_CROSS_VERSION_BASELINE_REF=5e37285d2da783ded5b3426961e88985a12090f8" >> "$GITHUB_ENV"
+          fi
+
       # R1: an upgrade from the newest release must adopt its live terminal daemon.
       - name: Daemon protocol crossing against newest release
         run: pnpm run check:daemon-protocol-crossing
@@ -981,8 +987,8 @@ jobs:
           rpm="dist/orca-ide-${version}.x86_64.rpm"
           test -s "$deb"
           test -s "$rpm"
-          deb_marker="$(dpkg-deb --fsys-tarfile "$deb" | tar -xOf - ./opt/Orca/resources/package-type)"
-          rpm_marker="$(rpm2cpio "$rpm" | cpio --quiet --extract --to-stdout ./opt/Orca/resources/package-type)"
+          deb_marker="$(dpkg-deb --fsys-tarfile "$deb" | tar -xOf - "./opt/DeepJoint Orca/resources/package-type")"
+          rpm_marker="$(rpm2cpio "$rpm" | cpio --quiet --extract --to-stdout "./opt/DeepJoint Orca/resources/package-type")"
           [[ "$deb_marker" == deb ]] || { echo "Expected deb marker, got: $deb_marker"; exit 1; }
           [[ "$rpm_marker" == rpm ]] || { echo "Expected rpm marker, got: $rpm_marker"; exit 1; }
           # Only the AppImage carries the pinned Node (config/scripts/desktop-distribution/linux/appimage-node-runtime.cjs).
