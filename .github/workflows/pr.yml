@@ -179,7 +179,7 @@ jobs:
         id: node18_runtime
         if: needs.code_paths.outputs.managed_hook_node18 == 'true'
         continue-on-error: true
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '18'
           package-manager-cache: false
@@ -652,7 +652,7 @@ jobs:
           persist-credentials: false
 
       # The generator uses Node built-ins and installs its own upstream toolchain.
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
           check-latest: true
@@ -1231,7 +1231,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: package.json
           check-latest: true
