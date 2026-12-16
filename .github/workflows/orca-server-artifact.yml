@@ -1,20 +1,6 @@
 name: Server-only Linux artifact
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - 'config/scripts/orcad-distribution/server-artifact/**'
-      - '.github/workflows/orca-server-artifact.yml'
-      # The launcher relies on how the CLI picks and starts its serve runtime.
-      - 'src/cli/runtime/launch.ts'
-      - 'src/cli/runtime/orca-app-executable.ts'
-      - 'src/cli/runtime/serve/startup/serve-orcad-launch.ts'
-      - 'src/shared/remote-runtime/serve-supervisor/orcad-local-serve-selection.ts'
-      - 'src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
-  # Catch serve regressions on main between releases.
-  schedule:
-    - cron: '45 11 * * *'
   workflow_dispatch:
     inputs:
       standalone_bun:
@@ -70,7 +56,7 @@ jobs:
     outputs:
       packed: ${{ steps.smoke.outcome == 'success' }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
@@ -89,7 +75,7 @@ jobs:
           cache-pnpm-store: ${{ !inputs.ref }}
       - name: Use the qualified release template
         if: steps.supported.outputs.supported == 'true' && inputs.template_artifact != ''
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ inputs.template_artifact }}
           path: out/orcad-template
@@ -115,12 +101,14 @@ jobs:
         run: pnpm build:orcad-template --targets "$TARGET"
       - name: Pack the tarball
         if: steps.supported.outputs.supported == 'true'
+        env:
+          EXPECTED_RUNTIME: ${{ inputs.standalone_bun && 'standalone-bun' || 'node' }}
+          MATRIX_ARCH: ${{ matrix.arch }}
         run: |
           pnpm build:packages
-          EXPECTED_RUNTIME="${{ inputs.standalone_bun && 'standalone-bun' || 'node' }}"
           SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$TARGET" --expected-runtime "$EXPECTED_RUNTIME" --out-dir out/orca-server
           {
-            echo "### orca-server-linux-${{ matrix.arch }}"
+            echo "### orca-server-linux-${MATRIX_ARCH}"
             echo '```'
             ls -l out/orca-server
             cat out/orca-server/*.sha256
@@ -150,7 +138,7 @@ jobs:
               '
             echo '::endgroup::'
           done
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.supported.outputs.supported == 'true'
         with:
           name: orca-server-linux-${{ matrix.arch }}

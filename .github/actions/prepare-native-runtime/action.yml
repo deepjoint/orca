@@ -85,7 +85,7 @@ runs:
         inputs.native-runtime != 'none' && inputs.persist-native-cache != 'false' &&
         !(github.event_name == 'pull_request' && (runner.os == 'Windows' ||
         runner.os == 'Linux' && inputs.native-runtime == 'electron' && runner.environment == 'github-hosted'))
-      uses: actions/cache@v5
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
       with:
         # Post-job saving cannot resolve nested composite step outputs.
         path: |
@@ -102,7 +102,7 @@ runs:
         inputs.native-runtime != 'none' && (inputs.persist-native-cache == 'false' ||
         github.event_name == 'pull_request' && (runner.os == 'Windows' ||
         runner.os == 'Linux' && inputs.native-runtime == 'electron' && runner.environment == 'github-hosted'))
-      uses: actions/cache/restore@v5
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
       with:
         path: |
           node_modules/.pnpm/node-pty@*/node_modules/node-pty/build

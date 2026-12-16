@@ -1,8 +1,4 @@
-/src/renderer/src/i18n/locales/ @brennanb2025
-/config/scripts/*localization*.mjs @brennanb2025
-/config/scripts/*locale*.mjs @brennanb2025
-/config/i18next.config.ts @brennanb2025
-
-/cloud/ @Jinwoo-H
-/.github/workflows/cloud-*.yml @Jinwoo-H
-/.github/actions/cloud-sql-rollout-lease/ @Jinwoo-H
+# DeepJoint Orca private fork ownership
+# GitHub Free private repositories do not enforce server-side CODEOWNERS review gates;
+# follow .github/CONTRIBUTING.md ("branch -> PR -> review -> explicit merge").
+* @deepjoint

@@ -8,10 +8,12 @@ on:
       - reopened
 
 permissions:
-  issues: write
+  contents: read
 
 jobs:
   apply-os-label:
+    permissions:
+      issues: write
     runs-on: ubuntu-slim
     timeout-minutes: 5
     # Serialize runs per issue; each run reconciles from current state, so order does not matter.
@@ -20,7 +22,7 @@ jobs:
       cancel-in-progress: false
     steps:
       - name: Reconcile OS and mobile labels from issue form
-        uses: actions/github-script@v8
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |

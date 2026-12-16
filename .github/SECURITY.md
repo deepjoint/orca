@@ -4,8 +4,8 @@
 
 **Please do not report exploitable vulnerabilities through public GitHub issues, pull requests, or discussions.**
 
-Report vulnerabilities privately through GitHub:
-[**Security → Report a vulnerability**](https://github.com/stablyai/orca/security/advisories/new).
+Report vulnerabilities privately to the repository maintainers via GitHub private security advisories or internal DeepJoint security channels:
+[**Security → Report a vulnerability**](https://github.com/deepjoint/orca/security/advisories/new).
 
 Reserve private reports for exploitable trust-boundary vulnerabilities where public filing would put users at risk before a fix ships. For hardening suggestions, defense-in-depth improvements, or non-security bugs, please open a normal public issue or pull request.
 
