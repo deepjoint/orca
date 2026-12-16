@@ -227,7 +227,7 @@ jobs:
       # Overlap checkout/install with mobile_web_bundle; wait here only if the bundle isn't uploaded yet.
       - name: Wait for mobile web bundle
         if: needs.changes.outputs.qualification != 'false'
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           retries: 3
           retry-exempt-status-codes: 400,401,403,404,422,429
@@ -858,7 +858,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/install-node-dependencies
       - name: Wait for every template qualification lane
-        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           retries: 3
           retry-exempt-status-codes: 400,401,403,404,422,429
