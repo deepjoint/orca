@@ -1,4 +1,5 @@
 import { cp, mkdtemp, rm } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
 import { execFile } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
@@ -13,7 +14,9 @@ function readAppDirArg(argv) {
     return explicit.slice('--app-dir='.length)
   }
   if (process.platform === 'darwin') {
-    return 'dist/mac-arm64/Orca.app'
+    return existsSync('dist/mac-arm64/DeepJoint Orca.app')
+      ? 'dist/mac-arm64/DeepJoint Orca.app'
+      : 'dist/mac-arm64/Orca.app'
   }
   if (process.platform === 'win32') {
     return 'dist/win-unpacked'

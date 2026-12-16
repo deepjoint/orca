@@ -23,7 +23,7 @@ const MAX_GROUPS_PER_BOT = 256
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
 export function defaultTelegramStatePath(): string {
-  return join(homedir(), '.orca', 'telegram', 'state.json')
+  return join(homedir(), '.deepjoint-orca', 'telegram', 'state.json')
 }
 
 export class TelegramStateStore {

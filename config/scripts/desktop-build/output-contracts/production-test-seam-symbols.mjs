@@ -98,5 +98,6 @@ export const PRODUCTION_TEST_SEAM_SYMBOLS = [
   '_resetPendingTabsForTests',
   '_resetContentRekeysForTests',
   '_resetLayoutFramePositionForTests',
-  'resetPaneStartOwnersForTests'
+  'resetPaneStartOwnersForTests',
+  'ORCA_TELEMETRY_COMPILE_ENABLED_FOR_TEST'
 ]

@@ -1,0 +1,16 @@
+name: 'DeepJoint Orca CodeQL Config'
+
+paths-ignore:
+  - '**/__fixtures__/**'
+  - '**/fixtures/**'
+  - '**/test-fixtures/**'
+  - '**/*.test.ts'
+  - '**/*.test.tsx'
+  - '**/*.test.js'
+  - '**/*.test.mjs'
+  - '**/*.spec.ts'
+  - '**/*.spec.tsx'
+  - 'config/patches/**'
+  - 'mobile/patches/**'
+  - 'docs/**'
+  - 'resources/plugins/declarative/orca-test*.mjs'

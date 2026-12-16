@@ -49,6 +49,7 @@ export function ensureWindowsAppDataPath(
   if (host.commandLine.hasSwitch('user-data-dir')) {
     return
   }
-  // Use Electron's own value while bypassing its unsafe provider.
-  host.setPath('userData', win32.join(appData, host.getName()))
+  // Align early Crashpad and NSIS uninstall preflights with DeepJoint Orca's isolated userData root.
+  const overrideUserData = env.ORCA_E2E_USER_DATA_DIR?.trim() || env.ORCA_USER_DATA_PATH?.trim()
+  host.setPath('userData', overrideUserData || win32.join(appData, 'deepjoint-orca'))
 }

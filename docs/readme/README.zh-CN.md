@@ -4,7 +4,7 @@
 > **`deepjoint/orca`** 是基于官方开源项目 **[stablyai/orca](https://github.com/stablyai/orca)**（原作者 **Lovecast Inc. / Stably AI**，遵循 [MIT License](../../LICENSE)，`Copyright (c) 2026 Lovecast Inc.`）构建的**非商业化、经安全审计与去遥测隔离的洁净室衍生版本**。
 >
 > - 本仓库完整保留上游全部原始 Git 提交历史与原作者署名。
-> - 默认关闭第一方遥测、外部崩溃上报、自动更新外连与上游专属发版签名流水线，并采用独立本地应用标识（`DeepJoint Orca` / `com.deepjoint.orca.desktop`）避免污染官方版配置目录。
+> - 默认关闭第一方遥测、外部崩溃上报、自动更新外连与上游专属发版签名流水线，并采用独立本地应用标识（`DeepJoint Orca` / `com.deepjoint.orca`）避免污染官方版配置目录。
 > - 如需获取官方正式发行版、官方云中继服务或加入官方社区，请访问上游主仓 **[github.com/stablyai/orca](https://github.com/stablyai/orca)** 与 **[orca.dev](https://orca.dev)**。
 
 <h1 align="center">
@@ -219,6 +219,8 @@ VS Code 的编辑器，处处自动保存 — 把文件或图片直接拖入智�
 ---
 
 ## 安装
+
+> **说明（`deepjoint/orca` 衍生版）**：下方预编译安装包与包管理器命令均对应**上游官方 [stablyai/orca](https://github.com/stablyai/orca)** 发行版。如需运行本去遥测洁净室衍生版本，请参照 [`CONTRIBUTING.md`](../../.github/CONTRIBUTING.md) 从源码构建，衍生版专属问题请提交至 **[github.com/deepjoint/orca/issues](https://github.com/deepjoint/orca/issues)**。
 
 ### 桌面端 — macOS、Windows、Linux
 

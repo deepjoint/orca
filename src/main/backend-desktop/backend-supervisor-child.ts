@@ -3,7 +3,10 @@ import { dirname } from 'node:path'
 import { MessageChannelMain, utilityProcess, type UtilityProcess } from 'electron'
 import { recordDurableCrashBreadcrumb } from '../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
-import { resolveDesktopBunAotRuntimePath } from '../../shared/runtime/desktop-bun-aot-runtime'
+import {
+  resolveDesktopBunAotRuntimePath,
+  setInstalledBunAotRuntimePath
+} from '../../shared/runtime/desktop-bun-aot-runtime'
 import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
 import { buildOrcaInternalChildArgs } from '../../shared/runtime/orcad-internal-child'
 import { createBackendParentIpcBridge } from '../backend/backend-ipc-port'
@@ -165,6 +168,10 @@ export function spawnBackendChild(args: {
     failed = (error) => {
       if (settled) {
         return
+      }
+      if (desktopAotRuntime && !isReady && !disposed && args.isDesiredRunning()) {
+        // Clear a broken custom Bun AOT binary so the supervisor's next retry falls back to utilityProcess.fork.
+        setInstalledBunAotRuntimePath(null)
       }
       settled = true
       startupTimer.clear()

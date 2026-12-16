@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Fail when source files exceed the non-blank line cap.
-# Classification principles are in the skill; defaults plus optional
-# .repo-bootstrap-limits let each repository's agent adjust paths.
+# Uses Python for fast, zero-fork scanning and strict exit-code propagation.
 set -euo pipefail
 
 REPO_ROOT="${1:-.}"
@@ -17,244 +16,256 @@ done
 if [[ -n "${REPO_BOOTSTRAP_LINE_SCOPE:-}" ]]; then
   SCOPE="$REPO_BOOTSTRAP_LINE_SCOPE"
 fi
-case "$SCOPE" in all|changed) ;; *) echo "error: invalid scope: $SCOPE" >&2; exit 2 ;; esac
-
-SOFT_IMPL=400
-HARD_IMPL=800
-SOFT_TEST=800
-HARD_TEST=1500
+case "$SCOPE" in
+  all|changed) ;;
+  *) echo "error: invalid scope: $SCOPE" >&2; exit 2 ;;
+esac
 
 if [[ ! -d "$REPO_ROOT" ]]; then
   echo "error: REPO_ROOT is not a directory: $REPO_ROOT" >&2
   exit 2
 fi
+
 cd "$REPO_ROOT"
-echo "== Source line check in $(pwd) (scope=$SCOPE; impl soft $SOFT_IMPL / hard $HARD_IMPL; test soft $SOFT_TEST / hard $HARD_TEST) =="
+REPO_BOOTSTRAP_EFFECTIVE_SCOPE="$SCOPE" python3 - <<'PY'
+import fnmatch
+import os
+import stat
+import subprocess
+import sys
 
-CONFIG=".repo-bootstrap-limits"
-EXCLUDE_PATS=()
-SOURCE_PATS=()
-TEST_PATS=()
-EXCEPTION_PATS=()
+scope = os.environ["REPO_BOOTSTRAP_EFFECTIVE_SCOPE"]
+base_ref = os.environ.get("REPO_BOOTSTRAP_LINE_BASE", "").strip()
 
-path_matches() {
-  local path="$1"
-  local pat="$2"
-  local base
-  base=$(basename "$path")
-  case "$path" in
-    $pat) return 0 ;;
-  esac
-  case "$base" in
-    $pat) return 0 ;;
-  esac
-  case "$path" in
-    $pat/*) return 0 ;;
-  esac
-  return 1
-}
+soft_impl = 400
+hard_impl = 800
+soft_test = 800
+hard_test = 1500
 
-in_list() {
-  local path="$1"
-  shift
-  local pat
-  for pat in "$@"; do
-    if path_matches "$path" "$pat"; then
-      return 0
-    fi
-  done
-  return 1
-}
+config = ".repo-bootstrap-limits"
+exclude_pats: list[str] = []
+source_pats: list[str] = []
+test_pats: list[str] = []
+exception_pats: list[str] = []
 
-if [[ -f "$CONFIG" ]]; then
-  echo "NOTE: reading $CONFIG"
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    case "$line" in
-      ''|'#'*) continue ;;
-    esac
-    key=${line%%=*}
-    val=${line#*=}
-    cmd=${line%% *}
-    rest=${line#* }
-    case "$line" in
-      soft_impl=*|hard_impl=*|soft_test=*|hard_test=*)
-        case "$key" in
-          soft_impl) SOFT_IMPL="$val" ;;
-          hard_impl) HARD_IMPL="$val" ;;
-          soft_test) SOFT_TEST="$val" ;;
-          hard_test) HARD_TEST="$val" ;;
-        esac
-        ;;
-      exclude\ *|source\ *|test\ *|exception\ *)
-        case "$cmd" in
-          exclude) EXCLUDE_PATS+=("$rest") ;;
-          source) SOURCE_PATS+=("$rest") ;;
-          test) TEST_PATS+=("$rest") ;;
-          exception) EXCEPTION_PATS+=("$rest") ;;
-        esac
-        ;;
-      warn_bytes=*|fail_bytes=*|size-exception\ *|secret-exception\ *)
-        # size/secret directives belong to check-repo-size.sh / check-secrets.sh
+if os.path.isfile(config):
+    with open(config, "r", encoding="utf-8") as fh:
+        config_lines = [raw.strip() for raw in fh]
+else:
+    config_lines = []
+
+for line in config_lines:
+    if not line or line.startswith("#"):
         continue
-        ;;
-      *)
-        echo "WARN: ignoring unrecognized $CONFIG line: $line"
-        ;;
-    esac
-  done < "$CONFIG"
-fi
+    if "=" in line and not line.startswith(("exclude ", "source ", "test ", "exception ", "size-exception ", "secret-exception ")):
+        key, val = line.split("=", 1)
+        key, val = key.strip(), val.strip()
+        if key == "soft_impl":
+            soft_impl = int(val)
+        elif key == "hard_impl":
+            hard_impl = int(val)
+        elif key == "soft_test":
+            soft_test = int(val)
+        elif key == "hard_test":
+            hard_test = int(val)
+        elif key in {"warn_bytes", "fail_bytes"}:
+            continue
+        else:
+            print(f"WARN: ignoring unrecognized {config} line: {line}")
+    elif " " in line:
+        cmd, rest = line.split(" ", 1)
+        rest = rest.strip()
+        if cmd == "exclude":
+            exclude_pats.append(rest)
+        elif cmd == "source":
+            source_pats.append(rest)
+        elif cmd == "test":
+            test_pats.append(rest)
+        elif cmd == "exception":
+            exception_pats.append(rest)
+        elif cmd in {"size-exception", "secret-exception"}:
+            continue
+        else:
+            print(f"WARN: ignoring unrecognized {config} line: {line}")
+    else:
+        print(f"WARN: ignoring unrecognized {config} line: {line}")
 
-is_skipped_dir() {
-  local path="$1"
-  case "$path" in
-    .git|/*/.git/*|.repo-bootstrap-backup/*|vendor/*|node_modules/*|*/node_modules/*|dist/*|*/dist/*|build/*|*/build/*|target/*|*/target/*|.venv/*|*/.venv/*)
-      return 0 ;;
-  esac
-  return 1
+print(
+    f"== Source line check in {os.getcwd()} "
+    f"(scope={scope}; impl soft {soft_impl} / hard {hard_impl}; test soft {soft_test} / hard {hard_test}) =="
+)
+if os.path.isfile(config):
+    print(f"NOTE: reading {config}")
+
+
+def git_ref_exists(ref: str) -> bool:
+    return (
+        subprocess.run(
+            ["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        ).returncode
+        == 0
+    )
+
+
+if scope == "changed":
+    if not base_ref or set(base_ref) == {"0"}:
+        if git_ref_exists("origin/main") and subprocess.check_output(["git", "rev-parse", "origin/main"]).strip() != subprocess.check_output(["git", "rev-parse", "HEAD"]).strip():
+            base_ref = "origin/main"
+        elif git_ref_exists("main") and subprocess.check_output(["git", "rev-parse", "main"]).strip() != subprocess.check_output(["git", "rev-parse", "HEAD"]).strip():
+            base_ref = "main"
+        elif git_ref_exists("HEAD^1"):
+            base_ref = "HEAD^1"
+        else:
+            print("error: --changed requires REPO_BOOTSTRAP_LINE_BASE or a valid base commit", file=sys.stderr)
+            sys.exit(2)
+    elif not git_ref_exists(base_ref):
+        print(f"error: --changed base ref does not exist locally: {base_ref}", file=sys.stderr)
+        sys.exit(2)
+    proc = subprocess.run(
+        ["git", "diff", "--name-only", "--diff-filter=ACMR", "-z", f"{base_ref}...HEAD"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+    if proc.returncode != 0:
+        # Fallback to two-dot diff when shallow history lacks merge-base
+        proc = subprocess.run(
+            ["git", "diff", "--name-only", "--diff-filter=ACMR", "-z", base_ref, "HEAD"],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+        if proc.returncode != 0:
+            sys.stderr.write(proc.stderr.decode("utf-8", errors="replace"))
+            sys.exit(2)
+    raw_files = proc.stdout
+else:
+    proc = subprocess.run(["git", "ls-files", "-z"], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    if proc.returncode != 0:
+        print("error: not a git work tree; pass a git repository", file=sys.stderr)
+        sys.exit(2)
+    raw_files = proc.stdout
+
+files = [p.decode("utf-8", errors="surrogateescape") for p in raw_files.split(b"\0") if p]
+
+SKIP_DIR_SEGMENTS = {".git", ".repo-bootstrap-backup", "vendor", "node_modules", "dist", "build", "target", ".venv", "out"}
+EXCLUDED_EXACT = {
+    "go.mod", "go.sum", "go.work", "go.work.sum",
+    "package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "pnpm-lock.yml",
+    "bun.lock", "bun.lockb", "npm-shrinkwrap.json",
+    "Cargo.toml", "Cargo.lock",
+    "pyproject.toml", "poetry.lock", "Pipfile", "Pipfile.lock", "constraints.txt", "setup.cfg", "uv.lock", "pdm.lock",
+    "jsconfig.json", ".env.example", ".env.sample", ".env.template",
+    ".gitignore", ".gitattributes", ".editorconfig", ".dockerignore", ".npmrc", ".nvmrc",
+    "LICENSE", "NOTICE", "CODEOWNERS", "catalog.yaml", "catalog.yml",
 }
-
-is_default_excluded() {
-  local path="$1"
-  local base
-  base=$(basename "$path")
-  case "$base" in
-    *.md|*.mdx|*.markdown|*.rst|*.adoc) return 0 ;;
-    go.mod|go.sum|go.work|go.work.sum) return 0 ;;
-    package.json|package-lock.json|yarn.lock|pnpm-lock.yaml|pnpm-lock.yml|bun.lock|bun.lockb|npm-shrinkwrap.json) return 0 ;;
-    Cargo.toml|Cargo.lock) return 0 ;;
-    pyproject.toml|poetry.lock|Pipfile|Pipfile.lock|constraints.txt|setup.cfg|uv.lock|pdm.lock) return 0 ;;
-    requirements.txt|requirements-*.txt) return 0 ;;
-    tsconfig.json|tsconfig.*.json|jsconfig.json) return 0 ;;
-    *.yml|*.yaml|*.toml|*.ini|*.cfg|*.conf|*.properties) return 0 ;;
-    .env.example|.env.sample|.env.template|*.env.example) return 0 ;;
-    .gitignore|.gitattributes|.editorconfig|.dockerignore|.npmrc|.nvmrc) return 0 ;;
-    LICENSE|LICENSE.*|NOTICE|CODEOWNERS|catalog.yaml|catalog.yml) return 0 ;;
-    *.lock|*.lockb) return 0 ;;
-    *.pb.go|*.gen.go|*.gen.ts|*.generated.go|*.generated.ts|*.min.js|*.min.css) return 0 ;;
-  esac
-  case "$base" in
-    requirements*.txt) return 0 ;;
-    tsconfig*.json) return 0 ;;
-    eslint.config.*|prettier.config.*|.eslintrc*|.prettierrc*) return 0 ;;
-  esac
-  return 1
+EXCLUDED_SUFFIXES = (
+    ".md", ".mdx", ".markdown", ".rst", ".adoc",
+    ".yml", ".yaml", ".toml", ".ini", ".cfg", ".conf", ".properties",
+    ".env.example", ".lock", ".lockb",
+    ".pb.go", ".gen.go", ".gen.ts", ".generated.go", ".generated.ts",
+    ".min.js", ".min.css", ".d.ts",
+)
+SOURCE_EXTS = {
+    ".go", ".rs", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs",
+    ".py", ".pyi", ".c", ".h", ".cpp", ".cc", ".cxx", ".hpp",
+    ".java", ".kt", ".kts", ".swift", ".cs", ".rb", ".php",
+    ".scala", ".lua", ".sh", ".bash", ".zsh", ".vue", ".svelte", ".astro",
 }
+TEST_SUFFIXES = (
+    "_test.go", "_test.rs",
+    ".test.ts", ".test.tsx", ".test.js", ".test.jsx", ".test.mjs", ".test.cjs",
+    ".spec.ts", ".spec.tsx", ".spec.js", ".spec.jsx", ".spec.mjs",
+    "_test.py", "_spec.rb", "_test.rb",
+)
+TEST_DIRS = {"tests", "test", "__tests__", "spec"}
 
-is_default_source() {
-  local path="$1"
-  local base
-  base=$(basename "$path")
-  case "$base" in
-    *.go|*.rs|*.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs|*.py|*.pyi|*.c|*.h|*.cpp|*.cc|*.cxx|*.hpp|*.java|*.kt|*.kts|*.swift|*.cs|*.rb|*.php|*.scala|*.lua|*.sh|*.bash|*.zsh|*.vue|*.svelte|*.astro)
-      return 0 ;;
-  esac
-  return 1
-}
 
-is_default_test() {
-  local path="$1"
-  local base
-  base=$(basename "$path")
-  case "$base" in
-    *_test.go|*_test.rs|*.test.ts|*.test.tsx|*.test.js|*.test.jsx|*.spec.ts|*.spec.tsx|*.spec.js|*.spec.jsx|test_*.py|*_test.py|*_spec.rb|*_test.rb)
-      return 0 ;;
-  esac
-  case "$path" in
-    tests/*|*/tests/*|test/*|*/test/*|__tests__/*|*/__tests__/*|spec/*|*/spec/*)
-      return 0 ;;
-  esac
-  return 1
-}
+def in_list(path: str, base: str, pats: list[str]) -> bool:
+    for pat in pats:
+        if fnmatch.fnmatchcase(path, pat) or fnmatch.fnmatchcase(base, pat) or path.startswith(pat + "/"):
+            return True
+    return False
 
-list_files() {
-  if [[ "$SCOPE" == changed ]]; then
-    local base_ref="${REPO_BOOTSTRAP_LINE_BASE:-}"
-    if [[ -z "$base_ref" ]]; then
-      if git rev-parse --verify --quiet origin/main >/dev/null; then
-        base_ref=origin/main
-      elif git rev-parse --verify --quiet main >/dev/null; then
-        base_ref=main
-      else
-        echo "error: --changed requires REPO_BOOTSTRAP_LINE_BASE or origin/main / main" >&2
-        exit 2
-      fi
-    fi
-    git diff --name-only --diff-filter=ACMR -z "$base_ref"...HEAD
-  elif git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    git ls-files -z
-  else
-    echo "error: not a git work tree; pass a git repository" >&2
-    exit 2
-  fi
-}
 
-warns=0
-fails=0
-checked=0
-while IFS= read -r -d '' file; do
-  [[ -f "$file" && ! -L "$file" ]] || continue
-  if is_skipped_dir "$file"; then
-    continue
-  fi
-  if in_list "$file" "${EXCEPTION_PATS[@]+"${EXCEPTION_PATS[@]}"}"; then
-    echo "EXCEPTION (line cap skipped): $file"
-    continue
-  fi
-  if in_list "$file" "${EXCLUDE_PATS[@]+"${EXCLUDE_PATS[@]}"}"; then
-    continue
-  fi
-  treat_source=0
-  treat_test=0
-  if in_list "$file" "${SOURCE_PATS[@]+"${SOURCE_PATS[@]}"}"; then
-    treat_source=1
-  fi
-  if in_list "$file" "${TEST_PATS[@]+"${TEST_PATS[@]}"}"; then
-    treat_test=1
-    treat_source=1
-  fi
-  if [[ "$treat_source" -eq 0 ]]; then
-    if is_default_excluded "$file"; then
-      continue
-    fi
-    if is_default_source "$file"; then
-      treat_source=1
-    else
-      continue
-    fi
-  fi
-  if [[ "$treat_test" -eq 0 ]] && is_default_test "$file"; then
-    treat_test=1
-  fi
+def is_default_excluded(base: str) -> bool:
+    if base in EXCLUDED_EXACT or base.endswith(EXCLUDED_SUFFIXES):
+        return True
+    if base.startswith(("LICENSE.", "requirements", "tsconfig", "eslint.config.", "prettier.config.", ".eslintrc", ".prettierrc")):
+        return True
+    return False
 
-  # -I skips binary files (GNU and BSD grep)
-  lines=$(grep -Ice '[^[:space:]]' "$file" 2>/dev/null || true)
-  if [[ -z "$lines" ]]; then
-    continue
-  fi
-  checked=$((checked + 1))
-  if [[ "$treat_test" -eq 1 ]]; then
-    soft=$SOFT_TEST
-    hard=$HARD_TEST
-    kind=test
-  else
-    soft=$SOFT_IMPL
-    hard=$HARD_IMPL
-    kind=impl
-  fi
-  if [[ "$lines" -gt "$hard" ]]; then
-    echo "FAIL: $lines non-blank lines ($kind hard $hard)  $file"
-    fails=$((fails + 1))
-  elif [[ "$lines" -gt "$soft" ]]; then
-    echo "WARN: $lines non-blank lines ($kind soft $soft)  $file"
-    warns=$((warns + 1))
-  fi
-done < <(list_files)
 
-echo
-echo "Checked $checked source file(s); $warns warning(s), $fails failure(s)."
-if [[ "$fails" -gt 0 ]]; then
-  echo "RESULT: source line hard cap exceeded. Split by use-case or responsibility, or record a documented exception in $CONFIG."
-  exit 1
-fi
-echo "RESULT: no source file over the hard non-blank line cap."
-exit 0
+def is_default_test(path: str, base: str) -> bool:
+    if base.endswith(TEST_SUFFIXES) or (base.startswith("test_") and base.endswith(".py")):
+        return True
+    parts = path.split("/")[:-1]
+    return any(seg in TEST_DIRS for seg in parts)
+
+
+warns = 0
+fails = 0
+checked = 0
+
+for path in files:
+    try:
+        st = os.lstat(path)
+    except FileNotFoundError:
+        continue
+    if not stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode):
+        continue
+    parts = path.split("/")
+    if any(seg in SKIP_DIR_SEGMENTS for seg in parts[:-1]):
+        continue
+    base = parts[-1]
+    if in_list(path, base, exception_pats):
+        print(f"EXCEPTION (line cap skipped): {path}")
+        continue
+    if in_list(path, base, exclude_pats):
+        continue
+
+    treat_source = in_list(path, base, source_pats)
+    treat_test = in_list(path, base, test_pats)
+    if treat_test:
+        treat_source = True
+    if not treat_source:
+        if is_default_excluded(base):
+            continue
+        _, ext = os.path.splitext(base)
+        if ext.lower() in SOURCE_EXTS:
+            treat_source = True
+        else:
+            continue
+    if not treat_test and is_default_test(path, base):
+        treat_test = True
+
+    try:
+        with open(path, "rb") as fh:
+            data = fh.read()
+    except OSError:
+        continue
+    if b"\0" in data[:8192]:
+        continue
+    lines = sum(1 for raw in data.splitlines() if raw.strip())
+    if lines == 0:
+        continue
+
+    checked += 1
+    soft, hard, kind = (soft_test, hard_test, "test") if treat_test else (soft_impl, hard_impl, "impl")
+    if lines > hard:
+        print(f"FAIL: {lines} non-blank lines ({kind} hard {hard})  {path}")
+        fails += 1
+    elif lines > soft:
+        print(f"WARN: {lines} non-blank lines ({kind} soft {soft})  {path}")
+        warns += 1
+
+print()
+print(f"Checked {checked} source file(s); {warns} warning(s), {fails} failure(s).")
+if fails > 0:
+    print(
+        f"RESULT: source line hard cap exceeded. Split by use-case or responsibility, "
+        f"or record a documented exception in {config}."
+    )
+    sys.exit(1)
+print("RESULT: no source file over the hard non-blank line cap.")
+PY

@@ -255,6 +255,12 @@ export async function readAntigravityMacOSCredential(
   target = nativeTarget
 ): Promise<AntigravityNativeCredential | null> {
   requireMacOS()
+  if (
+    process.env.ORCA_ALLOW_HOST_KEYCHAIN_READ !== '1' &&
+    process.env.ORCA_ALLOW_HOST_KEYCHAIN_WRITE !== '1'
+  ) {
+    return null
+  }
   const result = await runSecurity(
     [
       'find-generic-password',

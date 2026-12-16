@@ -23,13 +23,12 @@ export type OrcaInstallIdentityInput = {
   listDir?: (path: string) => Promise<string[]>
 }
 
-// Every channel (stable, RC, dev builds) ships this bundle id; see config/electron-builder.config.cjs.
-const ORCA_BUNDLE_ID = 'com.stablyai.orca'
+const ORCA_BUNDLE_IDS = ['com.deepjoint.orca', 'com.stablyai.orca'] as const
 // Cask tokens from Casks/orca.rb and Casks/orca@rc.rb.
 const ORCA_CASKS = ['orca', 'orca@rc']
 const CASKROOMS = ['/opt/homebrew/Caskroom', '/usr/local/Caskroom']
 const LINUX_PACKAGE_NAME = 'orca-ide'
-const LINUX_PACKAGE_EXECUTABLE = '/opt/Orca/orca-ide'
+const LINUX_PACKAGE_EXECUTABLE = '/opt/DeepJoint Orca/orca-ide'
 
 function pathExists(path: string): Promise<boolean> {
   return access(path).then(
@@ -62,7 +61,7 @@ async function otherMacBuild(
         continue
       }
       const plist = await input.readText(posix.join(bundle, 'Contents', 'Info.plist'))
-      if (plist?.includes(`<string>${ORCA_BUNDLE_ID}</string>`)) {
+      if (ORCA_BUNDLE_IDS.some((bundleId) => plist?.includes(`<string>${bundleId}</string>`))) {
         return basename(name, '.app')
       }
     }
@@ -72,8 +71,8 @@ async function otherMacBuild(
 
 function windowsInstallDirs(env: NodeJS.ProcessEnv): string[] {
   return [
-    env.LOCALAPPDATA ? win32.join(env.LOCALAPPDATA, 'Programs', 'Orca') : null,
-    env.ProgramFiles ? win32.join(env.ProgramFiles, 'Orca') : null
+    env.LOCALAPPDATA ? win32.join(env.LOCALAPPDATA, 'Programs', 'DeepJoint Orca') : null,
+    env.ProgramFiles ? win32.join(env.ProgramFiles, 'DeepJoint Orca') : null
   ].filter((dir): dir is string => dir !== null)
 }
 

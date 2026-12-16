@@ -18,7 +18,7 @@ const DEFAULTS_TIMEOUT_MS = 5_000
 // defaults uses exit 1 for an absent key; other failures leave its presence unknown.
 const DEFAULTS_MISSING_STATUS = 1
 
-const ORCA_BUNDLE_ID = 'com.stablyai.orca'
+const ORCA_BUNDLE_IDS = ['com.deepjoint.orca', 'com.stablyai.orca'] as const
 
 export type PressAndHoldDecision =
   | 'not-macos'
@@ -51,7 +51,9 @@ export type PressAndHoldHost = {
 
 // Unpackaged Electron apps share com.github.Electron; do not change that domain.
 export function isOrcaPreferencesDomain(domain: string): boolean {
-  return domain === ORCA_BUNDLE_ID || domain.startsWith(`${ORCA_BUNDLE_ID}.`)
+  return ORCA_BUNDLE_IDS.some(
+    (bundleId) => domain === bundleId || domain.startsWith(`${bundleId}.`)
+  )
 }
 
 export function readBundleIdentifierFromExecutablePath(execPath: string): string | null {

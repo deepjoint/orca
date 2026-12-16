@@ -3,6 +3,7 @@ name: Hygiene limits
 on:
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches: [main]
 
@@ -16,7 +17,6 @@ permissions:
 jobs:
   limits:
     name: Source lines, file size and secret-bearing config
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: ubuntu-slim
     timeout-minutes: 5
     steps:
@@ -24,9 +24,35 @@ jobs:
         with:
           fetch-depth: 50
           persist-credentials: false
+      - name: Resolve diff base ref
+        id: base
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_REF: ${{ github.base_ref }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE_REF" ]; then
+            git fetch --no-tags --depth=50 origin "${PR_BASE_REF}:refs/remotes/origin/${PR_BASE_REF}"
+            echo "base_ref=origin/${PR_BASE_REF}" >> "$GITHUB_OUTPUT"
+          elif [ -n "$PUSH_BEFORE" ] && ! printf '%s' "$PUSH_BEFORE" | grep -Eq '^0+$'; then
+            if ! git rev-parse --verify --quiet "${PUSH_BEFORE}^{commit}" >/dev/null; then
+              git fetch --no-tags --depth=50 origin "$PUSH_BEFORE" || true
+            fi
+            if git rev-parse --verify --quiet "${PUSH_BEFORE}^{commit}" >/dev/null; then
+              echo "base_ref=${PUSH_BEFORE}" >> "$GITHUB_OUTPUT"
+            else
+              echo "base_ref=HEAD^1" >> "$GITHUB_OUTPUT"
+            fi
+          else
+            echo "base_ref=HEAD^1" >> "$GITHUB_OUTPUT"
+          fi
       - name: Source line limits (changed files)
+        env:
+          REPO_BOOTSTRAP_LINE_BASE: ${{ steps.base.outputs.base_ref }}
         run: bash config/scripts/ci/repo-hygiene/check-source-lines.sh . --changed
       - name: File size limits
         run: bash config/scripts/ci/repo-hygiene/check-repo-size.sh .
       - name: Secret-bearing config
+        env:
+          REPO_BOOTSTRAP_LINE_BASE: ${{ steps.base.outputs.base_ref }}
         run: bash config/scripts/ci/repo-hygiene/check-secrets.sh .

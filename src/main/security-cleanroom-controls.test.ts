@@ -111,6 +111,7 @@ describe('Stage 1 cleanroom security controls (A-03, A-04, A-11..A-15, A-18)', (
   afterEach(() => {
     _resetSecretStoreForTests()
     vi.unstubAllEnvs()
+    vi.unstubAllGlobals()
     rmSync(tempDir, { recursive: true, force: true })
   })
 

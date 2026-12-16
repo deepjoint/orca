@@ -1,6 +1,9 @@
 import { haveSameDisabledTuiAgents } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { AgentLaunchProfileSettings } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import type { AgentStatusHooksSettings } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import {
+  isAgentStatusHooksEnabled,
+  type AgentStatusHooksSettings
+} from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { hermesLaunchNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
 import type { RuntimeClientSettingsUpdate } from './runtime-client-settings-shape'
 
@@ -16,7 +19,7 @@ export function settingsUpdateHookReconcile(
     // An explicit enable while already enabled is a repair request (`orca agent hooks on`), so a wiped hook config reinstalls.
     updates.agentStatusHooksEnabled === true ||
     (typeof updates.agentStatusHooksEnabled === 'boolean' &&
-      (before.agentStatusHooksEnabled !== false) !== updates.agentStatusHooksEnabled) ||
+      isAgentStatusHooksEnabled(before) !== updates.agentStatusHooksEnabled) ||
     (updates.disabledTuiAgents !== undefined &&
       !haveSameDisabledTuiAgents(before.disabledTuiAgents, after.disabledTuiAgents))
   ) {

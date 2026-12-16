@@ -6,7 +6,21 @@ import type {
 } from '../../../shared/feedback/feedback-submit-contract'
 
 // Main-process HTTP avoids CORS preflights rejected by feedback when packaged renderers use file origins.
-export const FEEDBACK_API_URL = 'https://orca.dev/v1/feedback'
+export function resolveFeedbackApiUrl(env: NodeJS.ProcessEnv = process.env): string | null {
+  const candidate = env.ORCA_FEEDBACK_API_URL?.trim()
+  if (!candidate) {
+    return null
+  }
+  try {
+    const parsed = new URL(candidate)
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return null
+    }
+    return parsed.toString()
+  } catch {
+    return null
+  }
+}
 const FEEDBACK_REQUEST_TIMEOUT_MS = 10_000
 const DIAGNOSTIC_BUNDLE_CONTENT_TYPE = 'application/x-ndjson'
 

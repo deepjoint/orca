@@ -49,6 +49,7 @@ describe('account-deletion-service', () => {
   beforeEach(() => {
     vi.useFakeTimers()
     vi.setSystemTime(FIXED_NOW_MS)
+    vi.stubEnv('ORCA_CLOUD_API_URL', 'https://cloud.deepjoint.example')
     installFakeAppEnvironment({ isPackaged: () => true })
     state.profile = {
       id: 'local-default',
@@ -75,8 +76,25 @@ describe('account-deletion-service', () => {
   })
 
   afterEach(() => {
+    vi.unstubAllEnvs()
     vi.useRealTimers()
     installFakeAppEnvironment()
+  })
+
+  it('fails closed as unconfigured without calling fetch when ORCA_CLOUD_API_URL is unset', async () => {
+    vi.stubEnv('ORCA_CLOUD_API_URL', '')
+    const fetchMock = vi.fn<typeof fetch>(async () => jsonReply(200, {}))
+    await expect(previewCurrentOrcaAccountDeletion('/tmp/orca', fetchMock)).resolves.toEqual({
+      status: 'unconfigured'
+    })
+    await expect(
+      startCurrentOrcaAccountDeletion('/tmp/orca', 'jane@example.com', 'usr_1', fetchMock)
+    ).resolves.toEqual({
+      status: 'failed',
+      error: 'unconfigured',
+      errorCode: 'unconfigured'
+    })
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it('maps preview 200 (server team blocker shape), 429 rate-limited, and missing session reconnect-required', async () => {

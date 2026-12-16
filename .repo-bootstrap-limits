@@ -1,10 +1,40 @@
-# repo-bootstrap path & size exceptions for deepjoint/orca (inherited upstream baseline A-53)
+# repo-bootstrap path, line, size & secret exceptions for deepjoint/orca (inherited upstream baseline A-53)
 # Thresholds stay at repo-bootstrap defaults (impl: 400/800 non-blank lines; test: 800/1500; file size: 1MB/5MB).
 
 # Grandfathered upstream blobs > 5 MiB (kept intact to avoid merge conflicts when syncing upstream/main)
 size-exception config/patches/@xterm__xterm@6.1.0-beta.340.patch
 size-exception config/reliability-gates.jsonc
 size-exception docs/assets/readme-feature-showcase.gif
+
+# Grandfathered upstream source files > 800 non-blank lines (kept intact for low-conflict upstream sync; new files must obey 400/800)
+exception cloud/apps/relay/src/app.ts
+exception cloud/apps/relay/src/assignment/assignment-store.ts
+exception cloud/apps/relay/src/assignment/reserve-placement/reserve-assignment.ts
+exception cloud/apps/relay/src/cell/seats/shadow-seat-directory.ts
+exception cloud/apps/relay/src/connections/host-session-registry.ts
+exception cloud/apps/relay/src/credentials/credential-store.ts
+exception cloud/apps/relay/src/database/database.ts
+exception cloud/apps/relay/src/observability/relay-observability.ts
+exception cloud/apps/relay/src/relay-server.ts
+exception config/electron-builder.config.cjs
+exception config/packaged-runtime-node-modules.cjs
+exception native/computer-use-linux/runtime.py
+exception native/computer-use-macos/Sources/OrcaComputerUseMacOS/main.swift
+exception native/orca-sidecar/src/filter.rs
+exception native/orca-sidecar/src/linux_inotify.rs
+exception native/orca-sidecar/src/protocol.rs
+exception native/orca-sidecar/src/watcher.rs
+exception native/orca-sidecar/src/windows_watcher.rs
+exception native/orca-terminal-host/src/main.rs
+exception native/orca-terminal-host/src/pty_session.rs
+exception native/orca-terminal-host/src/server.rs
+exception native/orca-terminal-host/src/windows_conpty.rs
+exception native/provider-exec/provider-exec.c
+exception resources/plugins/declarative/orca-runtime.mjs
+exception src/cli/skills/bundled-skill-guides.ts
+exception src/main/ipc/worktrees/worktree-remote.ts
+exception src/main/ssh/connection/ssh-connection.ts
+exception src/renderer/src/components/terminal-pane/pty-transport/remote-runtime/remote-runtime-pty-transport.ts
 
 # Synthetic encrypted ZCode test fixtures (enc:v1:... dummy payloads, not real credentials)
 secret-exception src/main/zcode/fixtures/v2-upstream/bigmodel/credentials.json

@@ -143,6 +143,13 @@ export class PluginKillListService {
 
   private async performRefresh(): Promise<PluginKillList> {
     await this.initialize()
+    if (!this.hasExplicitFetcher && !process.env.ORCA_PLUGIN_KILL_LIST_URL?.trim()) {
+      if (this.currentList) {
+        return this.currentList
+      }
+      this.currentList = emptyKillList()
+      return this.currentList
+    }
     const fetched = pluginKillListSchema.parse(await this.fetcher())
     if (isPluginKillListTooFarInFuture(fetched)) {
       throw new Error('refusing a plugin kill list generated too far in the future')

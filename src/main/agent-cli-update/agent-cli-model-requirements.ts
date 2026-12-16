@@ -10,11 +10,12 @@ import type {
 } from '../../shared/agent-launch/installation/agent-cli-update'
 import bundled from './agent-cli-model-requirements.json'
 
-// Every released app reads this path, so the file must stay where it is.
-const LIST_URL =
-  'https://raw.githubusercontent.com/stablyai/orca/main/src/main/agent-cli-update/agent-cli-model-requirements.json'
 const REFRESH_MS = 60 * 60_000
 const LIST_TIMEOUT_MS = 10_000
+
+function resolveConfiguredModelRequirementsUrl(): string | null {
+  return process.env.ORCA_AGENT_CLI_MODEL_REQUIREMENTS_URL?.trim() || null
+}
 
 // Agents an older app doesn't know are kept here and skipped on lookup, so the file can grow.
 const listSchema = lazyZodSchema(() =>
@@ -33,11 +34,11 @@ export type AgentCliModelRequirementList = z.infer<typeof listSchema>
 
 const BUNDLED_LIST = listSchema.parse(bundled)
 
-let fetched: { list: AgentCliModelRequirementList | null; at: number } | null = null
+let fetched: { url: string; list: AgentCliModelRequirementList | null; at: number } | null = null
 let lookup: Promise<void> | null = null
 
-async function fetchList(): Promise<AgentCliModelRequirementList> {
-  const response = await getMainHttpClient().fetch(LIST_URL, {
+async function fetchList(url: string): Promise<AgentCliModelRequirementList> {
+  const response = await getMainHttpClient().fetch(url, {
     signal: AbortSignal.timeout(LIST_TIMEOUT_MS)
   })
   if (!response.ok) {
@@ -47,16 +48,21 @@ async function fetchList(): Promise<AgentCliModelRequirementList> {
   return listSchema.parse(await response.json())
 }
 
-/** The published list, else the one this build shipped with. */
+/** The configured remote list when opted in via ORCA_AGENT_CLI_MODEL_REQUIREMENTS_URL, else the bundled snapshot. */
 async function currentList(): Promise<AgentCliModelRequirementList> {
-  if (!fetched || Date.now() - fetched.at >= REFRESH_MS) {
-    lookup ??= fetchList()
+  const customUrl = resolveConfiguredModelRequirementsUrl()
+  if (!customUrl) {
+    return BUNDLED_LIST
+  }
+  if (!fetched || fetched.url !== customUrl || Date.now() - fetched.at >= REFRESH_MS) {
+    lookup ??= fetchList(customUrl)
       .then((list) => {
-        fetched = { list, at: Date.now() }
+        fetched = { url: customUrl, list, at: Date.now() }
       })
       .catch((error: unknown) => {
         // Waits out the hour on the last good list, so an offline host isn't asked on every check.
-        fetched = { list: fetched?.list ?? null, at: Date.now() }
+        const previousList = fetched?.url === customUrl ? fetched.list : null
+        fetched = { url: customUrl, list: previousList, at: Date.now() }
         console.warn('[agent-cli-update] model list lookup failed:', error)
       })
       .finally(() => {
@@ -64,7 +70,7 @@ async function currentList(): Promise<AgentCliModelRequirementList> {
       })
     await lookup
   }
-  return fetched?.list ?? BUNDLED_LIST
+  return (fetched?.url === customUrl ? fetched.list : null) ?? BUNDLED_LIST
 }
 
 /** Models `installed` is too old for that `latest` brings, in list order (newest first). */

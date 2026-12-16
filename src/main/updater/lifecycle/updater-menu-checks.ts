@@ -156,6 +156,12 @@ export abstract class UpdaterMenuChecks extends UpdaterScheduling {
     rawTag: string,
     variant: UpdateCheckVariant
   ): Promise<'ready' | 'not-available'> {
+    const cleanroom = await this.pinCleanroomFeedForAttempt(() =>
+      this.isActiveUpdateCheckAttempt(attemptId)
+    )
+    if (cleanroom !== 'upstream') {
+      return cleanroom
+    }
     const currentVersion = app.getVersion()
     const team = this.getTeamUpdatePolicy?.()
     this.ignoreUpdateDelayOnce = false

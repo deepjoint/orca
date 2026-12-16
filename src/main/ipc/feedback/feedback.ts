@@ -9,9 +9,9 @@ import type {
 } from '../../../shared/feedback/feedback-submit-contract'
 import {
   errorFailure,
-  FEEDBACK_API_URL,
   messageFromError,
   postFeedback,
+  resolveFeedbackApiUrl,
   responseFailure,
   type FeedbackDiagnosticBundleAttachment,
   type FeedbackSubmissionType,
@@ -52,11 +52,12 @@ function buildSubmitBody(args: InternalFeedbackSubmitArgs): FeedbackSubmitBody {
 }
 
 async function retryFeedbackOnPrimary(
+  feedbackApiUrl: string,
   body: FeedbackSubmitBody,
   primaryError?: unknown
 ): Promise<FeedbackSubmitResult> {
   try {
-    const retry = await postFeedback(FEEDBACK_API_URL, body)
+    const retry = await postFeedback(feedbackApiUrl, body)
     if (retry.ok) {
       return { ok: true }
     }
@@ -89,10 +90,11 @@ function shouldRetryWithoutDiagnosticBundle(status: number): boolean {
 
 /** Posts the attachment-free report; resolves to the failure, or null once it lands. */
 async function postFeedbackWithoutAttachment(
+  feedbackApiUrl: string,
   body: FeedbackSubmitBody
 ): Promise<FeedbackRequestFailure | null> {
   try {
-    const response = await postFeedback(FEEDBACK_API_URL, body)
+    const response = await postFeedback(feedbackApiUrl, body)
     return response.ok ? null : responseFailure(response)
   } catch (error) {
     return errorFailure(error)
@@ -100,23 +102,25 @@ async function postFeedbackWithoutAttachment(
 }
 
 async function submitFeedbackWithoutDiagnosticBundle(
+  feedbackApiUrl: string,
   body: FeedbackSubmitBody,
   diagnosticBundleFailure: FeedbackRequestFailure
 ): Promise<FeedbackSubmitResult> {
-  const failure = await postFeedbackWithoutAttachment(body)
+  const failure = await postFeedbackWithoutAttachment(feedbackApiUrl, body)
   return failure
     ? { ok: false, ...failure, diagnosticBundleFailure }
     : { ok: true, diagnosticBundleFailure }
 }
 
 async function submitFeedbackWithImages(
+  feedbackApiUrl: string,
   body: FeedbackSubmitBody,
   bodyWithoutImages: FeedbackSubmitBody
 ): Promise<FeedbackSubmitResult> {
   try {
     let imagesDelivered = true
     const response = await postFeedback(
-      FEEDBACK_API_URL,
+      feedbackApiUrl,
       body,
       FEEDBACK_ATTACHMENT_REQUEST_TIMEOUT_MS,
       async (nextResponse) => {
@@ -128,7 +132,7 @@ async function submitFeedbackWithImages(
     }
     const imagesFailure = responseFailure(response)
     if (ATTACHMENT_JSON_RETRY_STATUSES.has(response.status)) {
-      const failure = await postFeedbackWithoutAttachment(bodyWithoutImages)
+      const failure = await postFeedbackWithoutAttachment(feedbackApiUrl, bodyWithoutImages)
       return failure
         ? {
             ok: false,
@@ -145,13 +149,14 @@ async function submitFeedbackWithImages(
 }
 
 async function submitFeedbackWithDiagnosticBundle(
+  feedbackApiUrl: string,
   body: FeedbackSubmitBody,
   bodyWithoutDiagnosticBundle: FeedbackSubmitBody | null
 ): Promise<FeedbackSubmitResult> {
   try {
     // Large diagnostic bundles need longer upload deadlines than small JSON reports.
     const response = await postFeedback(
-      FEEDBACK_API_URL,
+      feedbackApiUrl,
       body,
       FEEDBACK_ATTACHMENT_REQUEST_TIMEOUT_MS
     )
@@ -160,13 +165,17 @@ async function submitFeedbackWithDiagnosticBundle(
     }
     const failure = responseFailure(response)
     if (bodyWithoutDiagnosticBundle && shouldRetryWithoutDiagnosticBundle(response.status)) {
-      return await submitFeedbackWithoutDiagnosticBundle(bodyWithoutDiagnosticBundle, failure)
+      return await submitFeedbackWithoutDiagnosticBundle(
+        feedbackApiUrl,
+        bodyWithoutDiagnosticBundle,
+        failure
+      )
     }
     return { ok: false, ...failure }
   } catch (error) {
     const failure = errorFailure(error)
     return bodyWithoutDiagnosticBundle
-      ? submitFeedbackWithoutDiagnosticBundle(bodyWithoutDiagnosticBundle, failure)
+      ? submitFeedbackWithoutDiagnosticBundle(feedbackApiUrl, bodyWithoutDiagnosticBundle, failure)
       : { ok: false, ...failure }
   }
 }
@@ -181,9 +190,22 @@ export async function submitFeedback(
       return { ok: false, status: null, error: imageError }
     }
   }
+  const feedbackApiUrl = resolveFeedbackApiUrl()
+  if (!feedbackApiUrl) {
+    return {
+      ok: false,
+      status: null,
+      error:
+        'External feedback upload is disabled in DeepJoint Orca unless ORCA_FEEDBACK_API_URL is configured.'
+    }
+  }
   const body = buildSubmitBody(args)
   if (body.images?.length) {
-    return submitFeedbackWithImages(body, buildSubmitBody({ ...args, images: undefined }))
+    return submitFeedbackWithImages(
+      feedbackApiUrl,
+      body,
+      buildSubmitBody({ ...args, images: undefined })
+    )
   }
   if (body.diagnosticBundle) {
     const bodyWithoutDiagnosticBundle =
@@ -194,20 +216,19 @@ export async function submitFeedback(
             diagnosticBundle: undefined
           })
         : null
-    return submitFeedbackWithDiagnosticBundle(body, bodyWithoutDiagnosticBundle)
+    return submitFeedbackWithDiagnosticBundle(feedbackApiUrl, body, bodyWithoutDiagnosticBundle)
   }
   try {
-    const res = await postFeedback(FEEDBACK_API_URL, body)
+    const res = await postFeedback(feedbackApiUrl, body)
     if (res.ok) {
       return { ok: true }
     }
-    // Retry the owning endpoint; api.onorca.dev serves a different product.
     if (res.status >= 500) {
-      return await retryFeedbackOnPrimary(body, new Error(`status ${res.status}`))
+      return await retryFeedbackOnPrimary(feedbackApiUrl, body, new Error(`status ${res.status}`))
     }
     return { ok: false, status: res.status, error: `status ${res.status}` }
   } catch (error) {
-    return retryFeedbackOnPrimary(body, error)
+    return retryFeedbackOnPrimary(feedbackApiUrl, body, error)
   }
 }
 

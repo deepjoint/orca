@@ -1,8 +1,10 @@
 version: 2
 updates:
-  # Group pinned GitHub Actions commit SHA updates into a single monthly PR to avoid burst CI storms.
+  # Group pinned GitHub Actions commit SHA updates (both workflows and composite actions) into a single monthly PR.
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/*
     schedule:
       interval: monthly
     groups:

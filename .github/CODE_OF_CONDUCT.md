@@ -24,7 +24,7 @@ Unacceptable behavior includes:
 
 ## Enforcement
 
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported privately to the repository maintainers via [GitHub Private Vulnerability / Maintainer Reporting](https://github.com/deepjoint/orca/security/advisories/new). All complaints will be reviewed and investigated promptly and fairly. Maintainers are obligated to respect the privacy of the reporter.
+Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the repository maintainer (`@deepjoint`) via GitHub profile contact channels or maintainer communication. For security vulnerabilities, please use [GitHub Private Vulnerability Reporting](https://github.com/deepjoint/orca/security/advisories/new). All complaints will be reviewed and investigated promptly and fairly. Maintainers are obligated to respect the privacy of the reporter.
 
 ## Attribution
 

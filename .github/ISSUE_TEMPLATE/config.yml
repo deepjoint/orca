@@ -1,1 +1,5 @@
 blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability privately
+    url: https://github.com/deepjoint/orca/security/advisories/new
+    about: Please do not file public issues for exploitable vulnerabilities; use GitHub Private Vulnerability Reporting.

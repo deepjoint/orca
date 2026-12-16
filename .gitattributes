@@ -1,5 +1,7 @@
-# CRLF shebangs break Vite's SSR transform.
+# CRLF shebangs break Vite's SSR transform and bash hygiene gates on Windows checkouts.
 /config/scripts/**/*.mjs text eol=lf
+*.sh text eol=lf
+/.repo-bootstrap-limits text eol=lf
 /skill-guides/*.md text eol=lf
 /skill-stubs/*.md text eol=lf
 /skill-stubs/_shared/*.md text eol=lf

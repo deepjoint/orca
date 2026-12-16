@@ -256,7 +256,7 @@ function readAgentHookSettingsFromJson(dataFile: string): AgentHookSettings {
 function readAgentHookSettingsFromSettingsValue(value: unknown): AgentHookSettings {
   const settings = isRecord(value) ? value : {}
   return {
-    agentStatusHooksEnabled: settings.agentStatusHooksEnabled !== false,
+    agentStatusHooksEnabled: settings.agentStatusHooksEnabled === true,
     disabledTuiAgents: normalizeDisabledTuiAgents(settings.disabledTuiAgents)
   }
 }

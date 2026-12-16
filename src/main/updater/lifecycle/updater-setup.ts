@@ -11,15 +11,9 @@ import {
 } from '../releases/updater-release-policy'
 import type {
   LinuxPackageInstallInstructions,
-  UpdateCheckOptions,
-  UpdateStatus
+  UpdateCheckOptions
 } from '../../../shared/updater/update-status-types'
-import type {
-  RemoteServerUpdateInstallOptions,
-  RemoteServerUpdateInstallResult,
-  RemoteServerUpdaterSnapshot,
-  RemoteServerUpdateSupport
-} from '../../../shared/remote-runtime/host-catalog/remote-server-update'
+import type { RemoteServerUpdateSupport } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
 import { getLinuxPackageType } from '../linux-package/linux-update-package-type'
 import { registerAutoUpdaterHandlers } from '../updater-events'
 import { getServeUpdateHandoffFailure } from '../serve-update-handoff'
@@ -63,8 +57,6 @@ export type UpdaterSetupOptions = {
 }
 
 export class UpdaterSetup extends UpdaterDownloadInstall {
-  private configuredFeedUrl: string | null = null
-
   private canRunRemoteUpdateChecks(): boolean {
     return this.configuredFeedUrl !== null || this.activeUpdateSource === 'local'
   }
@@ -114,32 +106,15 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
   override isQuittingForUpdate(): boolean {
     return super.isQuittingForUpdate()
   }
-  override getUpdateStatus(): UpdateStatus {
-    return super.getUpdateStatus()
-  }
   override getRemoteServerUpdateSupport(): RemoteServerUpdateSupport {
+    if (!this.configuredFeedUrl) {
+      return {
+        installMode: this.updateInstallMode,
+        automatic: false,
+        reason: 'updater-unavailable'
+      }
+    }
     return super.getRemoteServerUpdateSupport()
-  }
-  override getRemoteServerUpdaterSnapshot(runtimeId: string): RemoteServerUpdaterSnapshot {
-    return super.getRemoteServerUpdaterSnapshot(runtimeId)
-  }
-  override checkForRemoteServerUpdate(
-    runtimeId: string,
-    options?: UpdateCheckOptions
-  ): RemoteServerUpdaterSnapshot {
-    return super.checkForRemoteServerUpdate(runtimeId, options)
-  }
-  override downloadRemoteServerUpdate(runtimeId: string): RemoteServerUpdaterSnapshot {
-    return super.downloadRemoteServerUpdate(runtimeId)
-  }
-  override installRemoteServerUpdate(
-    runtimeId: string,
-    options?: RemoteServerUpdateInstallOptions
-  ): RemoteServerUpdateInstallResult {
-    return super.installRemoteServerUpdate(runtimeId, options)
-  }
-  override resolveUpdateInstallMode(isServeMode: boolean): UpdateInstallMode {
-    return super.resolveUpdateInstallMode(isServeMode)
   }
   override getLinuxPackageInstallInstructions(): Promise<LinuxPackageInstallInstructions> {
     return super.getLinuxPackageInstallInstructions()
@@ -202,10 +177,8 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
 
     this.configuredFeedUrl = resolveConfiguredUpdateFeedUrl(opts?.customFeedUrl)
     if (!this.configuredFeedUrl && this.activeUpdateSource === 'release') {
-      // Cleanroom builds never auto-update from upstream github.com/stablyai/orca.
       this.clearAutomaticUpdateTimers()
       this.cancelInFlightBackgroundUpdateCheck()
-      return
     }
 
     const autoUpdater = this.getAutoUpdater()
@@ -307,11 +280,13 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
       }
     })
 
-    this.startAutomaticUpdateMonitors({
-      lastUpdateCheckAt: opts?.getLastUpdateCheckAt?.() ?? null,
-      forceImmediate: Boolean(
-        previousPolicy?.forceUpdates || requiredMinimumVersion(previousPolicy, app.getVersion())
-      )
-    })
+    if (this.configuredFeedUrl) {
+      this.startAutomaticUpdateMonitors({
+        lastUpdateCheckAt: opts?.getLastUpdateCheckAt?.() ?? null,
+        forceImmediate: Boolean(
+          previousPolicy?.forceUpdates || requiredMinimumVersion(previousPolicy, app.getVersion())
+        )
+      })
+    }
   }
 }

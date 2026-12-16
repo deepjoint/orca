@@ -21,7 +21,7 @@ const OPENAI_SPEECH_TOKEN_FILE = 'openai-speech-token.enc'
 let cachedOpenAiSpeechApiKey: string | null = null
 
 function getOrcaDir(): string {
-  return join(homedir(), '.orca')
+  return join(homedir(), '.deepjoint-orca')
 }
 
 async function ensureOrcaDir(): Promise<void> {
@@ -88,15 +88,13 @@ export async function saveOpenAiSpeechApiKey(apiKey: string): Promise<void> {
     if (!trimmed) {
       throw new Error('OpenAI API key is required')
     }
-    await ensureOrcaDir()
-    if (getSecretStore().isEncryptionAvailable()) {
-      await stageCredentialFile(getOpenAiKeyPath(), getSecretStore().encryptString(trimmed))
-      cachedOpenAiSpeechApiKey = trimmed
-      return
+    if (!getSecretStore().isEncryptionAvailable()) {
+      throw new Error(
+        'OpenAI API key could not be stored securely: OS secret encryption is unavailable'
+      )
     }
-
-    console.warn('[speech] secret encryption unavailable — storing OpenAI speech key in plaintext')
-    await stageCredentialFile(getOpenAiKeyPath(), trimmed)
+    await ensureOrcaDir()
+    await stageCredentialFile(getOpenAiKeyPath(), getSecretStore().encryptString(trimmed))
     cachedOpenAiSpeechApiKey = trimmed
   })
 }

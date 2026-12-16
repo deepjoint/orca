@@ -140,7 +140,7 @@ async function readRunningRuntimeHooksEnabled(client: RuntimeClient): Promise<bo
   const response = await client.call<{
     settings: Pick<GlobalSettings, 'agentStatusHooksEnabled'>
   }>('settings.get')
-  return response.result.settings.agentStatusHooksEnabled !== false
+  return response.result.settings.agentStatusHooksEnabled === true
 }
 
 function localSuccess<TResult>(result: TResult): RuntimeRpcSuccess<TResult> {

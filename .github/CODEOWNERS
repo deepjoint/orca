@@ -1,4 +1,4 @@
-# DeepJoint Orca private fork ownership
-# GitHub Free private repositories do not enforce server-side CODEOWNERS review gates;
-# follow .github/CONTRIBUTING.md ("branch -> PR -> review -> explicit merge").
+# DeepJoint Orca public cleanroom derivative ownership
+# Server-side Default branch protection Ruleset requires PRs + green status checks before merge;
+# follow .github/CONTRIBUTING.md ("branch -> Draft PR -> checks green -> explicit maintainer merge").
 * @deepjoint
