@@ -1,0 +1,17 @@
+# repo-bootstrap path & size exceptions for deepjoint/orca (inherited upstream baseline A-53)
+# Thresholds stay at repo-bootstrap defaults (impl: 400/800 non-blank lines; test: 800/1500; file size: 1MB/5MB).
+
+# Grandfathered upstream blobs > 5 MiB (kept intact to avoid merge conflicts when syncing upstream/main)
+size-exception config/patches/@xterm__xterm@6.1.0-beta.340.patch
+size-exception config/reliability-gates.jsonc
+size-exception docs/assets/readme-feature-showcase.gif
+
+# Synthetic encrypted ZCode test fixtures (enc:v1:... dummy payloads, not real credentials)
+secret-exception src/main/zcode/fixtures/v2-upstream/bigmodel/credentials.json
+secret-exception src/main/zcode/fixtures/v2-upstream/zai-other/credentials.json
+secret-exception src/main/zcode/fixtures/v2-upstream/zai/credentials.json
+secret-exception src/main/zcode/fixtures/v2-upstream/fallback-host/credentials.json
+
+# OpenSSH PEM header parser literal & synthetic test fixture (no private key material)
+secret-exception src/main/ssh/authentication/ssh-security-key-identity.ts
+secret-exception src/main/ssh/authentication/testing/ssh-security-key-identity.test-fixture.ts

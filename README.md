@@ -1,3 +1,12 @@
+> [!NOTE]
+> **Upstream Attribution & Cleanroom Derivative Notice**
+>
+> **`deepjoint/orca`** is a non-commercial, security-audited, telemetry-disabled cleanroom derivative of **[stablyai/orca](https://github.com/stablyai/orca)**, originally created by **Lovecast Inc. (Stably AI)** and distributed under the [MIT License](LICENSE) (`Copyright (c) 2026 Lovecast Inc.`).
+>
+> - Full upstream Git commit history and original author attributions are preserved intact.
+> - Default first-party telemetry, external crash reporting, auto-update endpoints, and upstream release/signing pipelines are disabled or isolated (`DeepJoint Orca` local profile / `com.deepjoint.orca.desktop`).
+> - For official upstream releases, commercial cloud relay services, and official community support, please visit **[github.com/stablyai/orca](https://github.com/stablyai/orca)** and **[orca.dev](https://orca.dev)**.
+
 <h1 align="center">
   <a href="https://orca.dev"><img src="resources/build/icon.png" alt="Orca" width="64" valign="middle" /></a> Orca
 </h1>

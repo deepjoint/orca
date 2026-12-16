@@ -1,3 +1,12 @@
+> [!NOTE]
+> **上游项目致谢与洁净室衍生版声明（Upstream Attribution）**
+>
+> **`deepjoint/orca`** 是基于官方开源项目 **[stablyai/orca](https://github.com/stablyai/orca)**（原作者 **Lovecast Inc. / Stably AI**，遵循 [MIT License](../../LICENSE)，`Copyright (c) 2026 Lovecast Inc.`）构建的**非商业化、经安全审计与去遥测隔离的洁净室衍生版本**。
+>
+> - 本仓库完整保留上游全部原始 Git 提交历史与原作者署名。
+> - 默认关闭第一方遥测、外部崩溃上报、自动更新外连与上游专属发版签名流水线，并采用独立本地应用标识（`DeepJoint Orca` / `com.deepjoint.orca.desktop`）避免污染官方版配置目录。
+> - 如需获取官方正式发行版、官方云中继服务或加入官方社区，请访问上游主仓 **[github.com/stablyai/orca](https://github.com/stablyai/orca)** 与 **[orca.dev](https://orca.dev)**。
+
 <h1 align="center">
   <a href="https://orca.dev"><img src="../../resources/build/icon.png" alt="Orca" width="64" valign="middle" /></a> Orca
 </h1>

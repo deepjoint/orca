@@ -8,8 +8,9 @@ const REPO_ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 const WORKFLOWS_DIR = join(REPO_ROOT, '.github/workflows')
 const ACTIONS_DIR = join(REPO_ROOT, '.github/actions')
 
-const BANNED_UPSTREAM_WORKFLOWS = [
+const BANNED_WORKFLOWS = [
   'pullfrog.yml',
+  'push-gate.yml',
   'hourly-mac-build.yml',
   'adhoc-mac-build.yml',
   'dev-channel-linux-build.yml',
@@ -37,6 +38,8 @@ const BANNED_UPSTREAM_WORKFLOWS = [
   'node-next-compat.yml',
   'computer-task-benchmark.yml'
 ]
+
+const ALLOWED_WEEKLY_SECURITY_SCHEDULES = new Set(['codeql.yml', 'scorecard.yml'])
 
 function listWorkflowFiles() {
   return readdirSync(WORKFLOWS_DIR)
@@ -74,17 +77,30 @@ function collectExternalUses(doc) {
   return refs
 }
 
-describe('CI supply-chain hardening & private repo quota governance', () => {
-  it('removes upstream secret-exposure, release-publication, and cache-warmup cron workflows (A-06, A-09)', () => {
-    const present = BANNED_UPSTREAM_WORKFLOWS.filter((file) =>
-      existsSync(join(WORKFLOWS_DIR, file))
-    )
+describe('CI supply-chain hardening & public cleanroom repo governance', () => {
+  it('removes upstream secret-exposure, release-publication, cache-warmup, and private-only skip-gate workflows', () => {
+    const present = BANNED_WORKFLOWS.filter((file) => existsSync(join(WORKFLOWS_DIR, file)))
     expect(present).toEqual([])
     expect(existsSync(join(ACTIONS_DIR, 'install-signpath-module'))).toBe(false)
     expect(existsSync(join(ACTIONS_DIR, 'wait-for-run-artifact'))).toBe(false)
   })
 
-  it('forbids pull_request_target, schedule crons, and private upstream runner labels in all workflows (A-06, A-09)', () => {
+  it('ships public-repo security and hygiene workflows and prominent upstream attribution', () => {
+    for (const requiredWorkflow of [
+      'codeql.yml',
+      'scorecard.yml',
+      'secret-scan.yml',
+      'hygiene-limits.yml'
+    ]) {
+      expect(existsSync(join(WORKFLOWS_DIR, requiredWorkflow)), requiredWorkflow).toBe(true)
+    }
+    const readme = readFileSync(join(REPO_ROOT, 'README.md'), 'utf8')
+    expect(readme).toContain('Upstream Attribution & Cleanroom Derivative Notice')
+    expect(readme).toContain('https://github.com/stablyai/orca')
+    expect(readme).toContain('Copyright (c) 2026 Lovecast Inc.')
+  })
+
+  it('forbids pull_request_target, non-security schedule crons, and unavailable upstream private runners', () => {
     const violations = []
     for (const file of listWorkflowFiles()) {
       const raw = readFileSync(join(WORKFLOWS_DIR, file), 'utf8')
@@ -98,8 +114,8 @@ describe('CI supply-chain hardening & private repo quota governance', () => {
       if (triggers.includes('pull_request_target')) {
         violations.push(`${file}: uses dangerous pull_request_target`)
       }
-      if (triggers.includes('schedule')) {
-        violations.push(`${file}: retains scheduled cron trigger`)
+      if (triggers.includes('schedule') && !ALLOWED_WEEKLY_SECURITY_SCHEDULES.has(file)) {
+        violations.push(`${file}: retains scheduled cron trigger outside weekly security scans`)
       }
       if (/\b(?:blacksmith-[A-Za-z0-9_.-]+|xcode-\d+)\b/.test(raw)) {
         violations.push(`${file}: references unavailable upstream private runner`)
@@ -108,7 +124,7 @@ describe('CI supply-chain hardening & private repo quota governance', () => {
     expect(violations).toEqual([])
   })
 
-  it('pins every external GitHub Action to an immutable 40-char commit SHA across workflows and composite actions (A-17)', () => {
+  it('pins every external GitHub Action to an immutable 40-char commit SHA across workflows and composite actions', () => {
     const unpinned = []
     const immutableActionPattern = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_./-]+@[0-9a-f]{40}$/
     for (const file of listWorkflowFiles()) {
@@ -130,7 +146,7 @@ describe('CI supply-chain hardening & private repo quota governance', () => {
     expect(unpinned).toEqual([])
   })
 
-  it('enforces explicit least-privilege top-level permissions: contents: read on every workflow (A-17, A-45)', () => {
+  it('enforces explicit least-privilege top-level permissions: contents: read on every workflow', () => {
     const badPermissions = []
     for (const file of listWorkflowFiles()) {
       const doc = parse(readFileSync(join(WORKFLOWS_DIR, file), 'utf8'))
@@ -148,7 +164,7 @@ describe('CI supply-chain hardening & private repo quota governance', () => {
     expect(badPermissions).toEqual([])
   })
 
-  it('prevents dependency-security audits from silently succeeding on failure and eliminates unverified curl|sh (A-07, A-17)', () => {
+  it('enforces dependency-security failures, eliminates curl|sh, groups Dependabot Actions, and keeps Windows ASAR integrity', () => {
     const depSec = parse(readFileSync(join(WORKFLOWS_DIR, 'dependency-security.yml'), 'utf8'))
     for (const lane of ['javascript', 'rust']) {
       const steps = depSec.jobs?.[lane]?.steps ?? []
@@ -170,22 +186,13 @@ describe('CI supply-chain hardening & private repo quota governance', () => {
       }
     }
     expect(pipeToShell).toEqual([])
-  })
 
-  it('wires push-gate into main push test workflows and restores Windows ASAR integrity (A-17, A-38)', () => {
-    expect(existsSync(join(WORKFLOWS_DIR, 'push-gate.yml'))).toBe(true)
-    expect(existsSync(join(REPO_ROOT, 'config/scripts/ci/push-gate/verify_pr_merge.py'))).toBe(true)
-    for (const file of [
-      'cloud-verify.yml',
-      'dependency-security.yml',
-      'mobile.yml',
-      'rust-native.yml'
-    ]) {
-      const doc = parse(readFileSync(join(WORKFLOWS_DIR, file), 'utf8'))
-      expect(doc.jobs?.['push-gate']?.uses, `${file} must call push-gate`).toBe(
-        './.github/workflows/push-gate.yml'
-      )
-    }
+    const dependabot = parse(readFileSync(join(REPO_ROOT, '.github/dependabot.yml'), 'utf8'))
+    const ghActionsRule = dependabot.updates?.find(
+      (entry) => entry['package-ecosystem'] === 'github-actions'
+    )
+    expect(ghActionsRule?.['open-pull-requests-limit']).toBe(1)
+    expect(ghActionsRule?.groups?.['github-actions']?.patterns).toEqual(['*'])
 
     const electronBuilderConfig = readFileSync(
       join(REPO_ROOT, 'config/electron-builder.config.cjs'),
