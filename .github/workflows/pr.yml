@@ -752,10 +752,10 @@ jobs:
         with:
           native-runtime: node
 
-      - name: Fall back to upstream baseline commit when fork has no release tags
+      - name: Fetch historical upstream release tags when fork carries no local release tags
         run: |
           if [ -z "$(git tag -l 'v*.*.*')" ]; then
-            echo "ORCA_CROSS_VERSION_BASELINE_REF=5e37285d2da783ded5b3426961e88985a12090f8" >> "$GITHUB_ENV"
+            git fetch --no-write-fetch-head https://github.com/stablyai/orca.git 'refs/tags/v*:refs/tags/v*'
           fi
 
       # R1: an upgrade from the newest release must adopt its live terminal daemon.
