@@ -100,6 +100,7 @@ export function installedElectronCandidates(
     joinPath(homePath, '.local', 'bin', 'orca-ide'),
     '/usr/local/bin/orca-ide',
     '/usr/bin/orca-ide',
+    '/opt/DeepJoint Orca/orca-ide',
     '/opt/Orca/orca-ide',
     // Last: hosts where an installer copy already works keep it.
     ...(servedAppImage && posix.isAbsolute(servedAppImage) ? [servedAppImage] : [])

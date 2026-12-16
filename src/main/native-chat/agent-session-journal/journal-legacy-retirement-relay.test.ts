@@ -28,6 +28,7 @@ import {
 } from './journal-legacy-retirement-relay'
 
 const capture = vi.hoisted(() => {
+  vi.stubGlobal('ORCA_TELEMETRY_COMPILE_ENABLED_FOR_TEST', true)
   vi.stubGlobal('ORCA_BUILD_IDENTITY', 'stable')
   vi.stubGlobal('ORCA_POSTHOG_WRITE_KEY', 'test-only')
   return vi.fn<(event: { event: string; properties: Record<string, unknown> }) => void>()
@@ -49,6 +50,7 @@ vi.mock('posthog-node', () => ({
 }))
 
 function initTestTelemetry(optedIn: boolean) {
+  vi.stubGlobal('ORCA_TELEMETRY_COMPILE_ENABLED_FOR_TEST', true)
   for (const variable of ['CI', 'GITHUB_ACTIONS', 'ORCA_TELEMETRY_DISABLED', 'DO_NOT_TRACK']) {
     vi.stubEnv(variable, '')
   }

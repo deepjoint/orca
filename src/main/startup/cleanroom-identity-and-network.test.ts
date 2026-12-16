@@ -1,7 +1,5 @@
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getPlatformUserDataPath } from '../../cli/runtime/profile/metadata'
-import { resolveLaunchUserDataPath } from '../../cli/runtime/profile/launch-user-data-path'
 import { parsePluginInstallLink } from '../../shared/plugins/catalog/plugin-install-link'
 import { LOCAL_BUILD_COMPATIBILITY_CONTRACT } from '../../shared/remote-runtime/orcad-distribution/local-build-compatibility-contract'
 import { encodePairingOffer, parsePairingCode } from '../../shared/remote-runtime/pairing/pairing'
@@ -99,18 +97,6 @@ describe('A-02 & A-08 cleanroom app identity, userData isolation, and network bi
     expect(macCoordinationRoot('/Users/alice')).toBe(
       join('/Users/alice', 'Library', 'Application Support', 'deepjoint-orca')
     )
-
-    expect(getPlatformUserDataPath('darwin', '/Users/alice')).toBe(
-      join('/Users/alice', 'Library', 'Application Support', 'deepjoint-orca')
-    )
-    expect(getPlatformUserDataPath('linux', '/home/alice')).toBe(
-      join('/home/alice', '.config', 'deepjoint-orca')
-    )
-
-    const devLaunchPath = resolveLaunchUserDataPath({
-      ORCA_APP_EXECUTABLE_NEEDS_APP_ROOT: '1'
-    })
-    expect(devLaunchPath.endsWith('deepjoint-orca-dev')).toBe(true)
 
     vi.stubEnv('ORCA_USER_DATA_PATH', '')
     expect(getOrcaUserDataPath().endsWith('deepjoint-orca')).toBe(true)

@@ -429,11 +429,11 @@ describe('existing-profile default cohorts', () => {
       })
     try {
       const location = offlineLocation()
-      expect(() => updateAgentHookSettingsFromProfileState(location, false)).toThrow(exportFailure)
+      expect(() => updateAgentHookSettingsFromProfileState(location, true)).toThrow(exportFailure)
       expect(existsSync(location.databaseFile)).toBe(true)
       const published = readPersistedState()
       expect(published.chatUiLaunchTipAudience).toEqual(excludedNewProfileAudience)
-      expect(published.settings.agentStatusHooksEnabled).not.toBe(false)
+      expect(published.settings.agentStatusHooksEnabled).not.toBe(true)
     } finally {
       writeExport.mockRestore()
     }

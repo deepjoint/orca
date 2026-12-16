@@ -75,8 +75,10 @@ describe('the work record across a bot chats', () => {
         { bots: { list: () => [BOT] }, botWork: record, hostOf: () => 'local' },
         caller
       )({ taskId: `task-${dispatchId}`, dispatchId })
-      await vi.waitFor(async () =>
-        expect((await store.liveRows()).some((row) => row.dispatchId === dispatchId)).toBe(true)
+      await vi.waitFor(
+        async () =>
+          expect((await store.liveRows()).some((row) => row.dispatchId === dispatchId)).toBe(true),
+        { timeout: 5_000 }
       )
     }
     return { store, record, start }

@@ -29,6 +29,7 @@ import type { TeamRestartOptions } from './updater-required-restart'
 import { sameTeamUpdateRestartScope } from './team-update-restart-record'
 import { configureMacShipItScheduling } from '../mac-install/macos-shipit-scheduling'
 import { handleElectronUpdaterProxyLogin } from './electron-updater-proxy-session'
+import { resolveWindowsUpdateInstallDirectory } from './windows-update-install-directory'
 import type {
   PreQuitCleanupFailureMode,
   UpdateInstallMode,
@@ -214,7 +215,8 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
     configureAutoUpdaterDefaults(autoUpdater, {
       isReleaseSource: this.activeUpdateSource === 'release',
       updateInstallMode: this.updateInstallMode,
-      configuredFeedUrl: this.configuredFeedUrl
+      configuredFeedUrl: this.configuredFeedUrl,
+      installDirectory: resolveWindowsUpdateInstallDirectory(process.platform, process.execPath)
     })
     this.applyTeamPolicyBeforeQuit()
     if (this.autoUpdaterInitialized) {

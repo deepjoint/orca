@@ -4,7 +4,7 @@ Thanks for contributing to Orca.
 
 Found a security vulnerability? Do not open a public issue or PR; report it privately as described in [`SECURITY.md`](SECURITY.md).
 
-> **Private Fork Governance (`deepjoint/orca`)**: Because GitHub Free personal private repositories do not enforce server-side branch protection rulesets, all changes follow our explicit workflow convention: **feature/fix branch → PR (marked WIP/Draft until ready) → automated & local checks green → explicit human review and merge confirmation**. Never push feature work directly to `main` or auto-merge PRs.
+> **Cleanroom Derivative Governance (`deepjoint/orca`)**: This repository is a non-commercial, security-audited cleanroom derivative of **[stablyai/orca](https://github.com/stablyai/orca)** (`Copyright (c) 2026 Lovecast Inc.`, MIT License). `main` is protected by a server-side GitHub Repository Ruleset (no direct pushes, no force-pushes, PR required, and `PR checks passed` required status check), with repository-wide `sha_pinning_required: true` and native Secret Scanning + Push Protection enabled. All changes follow **feature/fix branch → Draft PR → automated & local checks green → explicit maintainer review and merge**.
 
 ## Local Setup
 

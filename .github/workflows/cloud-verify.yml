@@ -30,21 +30,9 @@ defaults:
     working-directory: cloud
 
 jobs:
-  push-gate:
-    if: github.event_name == 'push' && github.event.head_commit.committer.email == 'noreply@github.com'
-    uses: ./.github/workflows/push-gate.yml
-    permissions:
-      contents: read
-      pull-requests: read
-      checks: read
-
   # Public-repository hosted runners preserve Blacksmith allowance for macOS.
   security:
-    needs: [push-gate]
-    if: >-
-      always() && !cancelled() &&
-      (github.event_name != 'pull_request' || github.event.pull_request.draft != true) &&
-      (github.event_name != 'push' || needs.push-gate.result != 'success' || needs.push-gate.outputs.run_ci != 'false')
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     name: Secret scan
     runs-on: ubuntu-22.04
     timeout-minutes: 180
@@ -95,11 +83,7 @@ jobs:
 
   # Compile without Postgres: no database access occurs here, avoiding ~13s service startup.
   build:
-    needs: [push-gate]
-    if: >-
-      always() && !cancelled() &&
-      (github.event_name != 'pull_request' || github.event.pull_request.draft != true) &&
-      (github.event_name != 'push' || needs.push-gate.result != 'success' || needs.push-gate.outputs.run_ci != 'false')
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: ubuntu-22.04
     timeout-minutes: 180
     steps:
@@ -127,11 +111,7 @@ jobs:
       - run: pnpm typecheck
 
   containers:
-    needs: [push-gate]
-    if: >-
-      always() && !cancelled() &&
-      (github.event_name != 'pull_request' || github.event.pull_request.draft != true) &&
-      (github.event_name != 'push' || needs.push-gate.result != 'success' || needs.push-gate.outputs.run_ci != 'false')
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     name: Container security (${{ matrix.app }})
     runs-on: ubuntu-22.04
     timeout-minutes: 180
@@ -191,11 +171,7 @@ jobs:
 
   # Run tests beside build; pretest hooks compile their own workspace dependencies.
   test:
-    needs: [push-gate]
-    if: >-
-      always() && !cancelled() &&
-      (github.event_name != 'pull_request' || github.event.pull_request.draft != true) &&
-      (github.event_name != 'push' || needs.push-gate.result != 'success' || needs.push-gate.outputs.run_ci != 'false')
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
     runs-on: ubuntu-22.04
     timeout-minutes: 180
     services:

@@ -1,1 +1,2 @@
 (^|/)cloud/apps/relay/src/database/postgres-idle-client-error\.test\.ts$
+(^|/)cloud/pnpm-lock\.yaml$

@@ -1,0 +1,32 @@
+name: Hygiene limits
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+concurrency:
+  group: hygiene-limits-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  limits:
+    name: Source lines, file size and secret-bearing config
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft != true
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 50
+          persist-credentials: false
+      - name: Source line limits (changed files)
+        run: bash config/scripts/ci/repo-hygiene/check-source-lines.sh . --changed
+      - name: File size limits
+        run: bash config/scripts/ci/repo-hygiene/check-repo-size.sh .
+      - name: Secret-bearing config
+        run: bash config/scripts/ci/repo-hygiene/check-secrets.sh .

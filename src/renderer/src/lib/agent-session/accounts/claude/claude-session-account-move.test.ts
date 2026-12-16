@@ -26,9 +26,13 @@ beforeEach(() => {
 })
 
 it.each([
-  ['hooks on', {}, 'no-session'],
+  ['hooks on', { agentStatusHooksEnabled: true }, 'no-session'],
   ['the global switch off', { agentStatusHooksEnabled: false }, 'hooks-off'],
-  ['Claude turned off', { disabledTuiAgents: ['claude'] }, 'hooks-off']
+  [
+    'Claude turned off',
+    { agentStatusHooksEnabled: true, disabledTuiAgents: ['claude'] },
+    'hooks-off'
+  ]
 ])(
   'names why a running Claude pane without a session cannot move with %s',
   async (_, settings, reason) => {

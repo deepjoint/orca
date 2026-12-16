@@ -420,23 +420,11 @@ jobs:
       - name: Check formatting
         run: pnpm format:check
 
-  push-gate:
-    if: github.event_name == 'push' && github.event.head_commit.committer.email == 'noreply@github.com'
-    uses: ./.github/workflows/push-gate.yml
-    permissions:
-      contents: read
-      pull-requests: read
-      checks: read
-
   main-tests:
     name: Mobile tests on main
-    needs: [push-gate]
     env:
       ORCA_MOBILE_TYPECHECK_COMPILER: 'bun'
-    if: >-
-      always() && !cancelled() &&
-      github.event_name == 'push' &&
-      (needs.push-gate.result != 'success' || needs.push-gate.outputs.run_ci != 'false')
+    if: github.event_name == 'push'
     # Why ARM: the same pure-Node Vitest run `verify` makes on a pull request.
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 180

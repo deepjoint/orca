@@ -42,7 +42,10 @@ describe('saving Hermes Arguments', () => {
     mkdirSync(work, { recursive: true })
     writeFileSync(join(work, 'config.yaml'), 'model: x\n')
     detectCli.mockResolvedValue({ hermes: { state: 'found' } })
-    let stored: GlobalSettings = getDefaultSettings('/home/user')
+    let stored: GlobalSettings = {
+      ...getDefaultSettings('/home/user'),
+      agentStatusHooksEnabled: true
+    }
     const store = {
       getSettings: () => stored,
       updateSettings: (updates: Partial<GlobalSettings>) => {
