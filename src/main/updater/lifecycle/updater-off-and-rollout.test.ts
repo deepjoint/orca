@@ -69,14 +69,6 @@ describe('updater off/team-disable cancellation and rollout-flags polling', () =
   })
 
   it('cancels an in-flight preflight check when automatic updates are turned off', async () => {
-    let resolvePreflight!: (value: { state: 'ready'; tags: string[] }) => void
-    fetchNewerReleaseTagsWithReadiness.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolvePreflight = resolve
-        })
-    )
-
     let mode: AutomaticUpdateMode = 'notify'
     const updater = new UpdaterSetup()
     updater.setupAutoUpdater(null, {
@@ -88,22 +80,13 @@ describe('updater off/team-disable cancellation and rollout-flags polling', () =
     updater.checkForUpdates()
     mode = 'off'
     updater.applyAutomaticUpdatesSetting()
-
-    resolvePreflight({ state: 'ready', tags: ['v1.1.0'] })
     await vi.advanceTimersByTimeAsync(0)
 
+    expect(fetchNewerReleaseTagsWithReadiness).not.toHaveBeenCalled()
     expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled()
   })
 
   it('cancels an in-flight preflight check when team policy disables updates', async () => {
-    let resolvePreflight!: (value: { state: 'ready'; tags: string[] }) => void
-    fetchNewerReleaseTagsWithReadiness.mockImplementation(
-      () =>
-        new Promise((resolve) => {
-          resolvePreflight = resolve
-        })
-    )
-
     let policy: TeamUpdatePolicy | undefined
     let onPolicyChanged: (() => void) | undefined
     const updater = new UpdaterSetup()
@@ -120,10 +103,9 @@ describe('updater off/team-disable cancellation and rollout-flags polling', () =
     updater.checkForUpdates()
     policy = { orgIds: ['org-1'], disableUpdates: true }
     onPolicyChanged?.()
-
-    resolvePreflight({ state: 'ready', tags: ['v1.1.0'] })
     await vi.advanceTimersByTimeAsync(0)
 
+    expect(fetchNewerReleaseTagsWithReadiness).not.toHaveBeenCalled()
     expect(autoUpdater.checkForUpdates).not.toHaveBeenCalled()
   })
 

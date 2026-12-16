@@ -233,6 +233,15 @@ async function resolveLatestStableTag(
   return { tag, version: releaseTagVersion(tag) }
 }
 
+export async function resolveConfiguredOrcadReleaseTarget(
+  options: Parameters<typeof resolveOrcadReleaseTarget>[0]
+): Promise<OrcadReleaseResolution> {
+  if (!process.env.ORCA_ORCAD_RELEASE_BASE_URL?.trim() && !hasIsolatedProfile()) {
+    return { available: false, reason: 'not-published' }
+  }
+  return resolveOrcadReleaseTarget(options)
+}
+
 export async function resolveOrcadReleaseTarget(options: {
   arch: LinuxServerArch
   targetTag?: string

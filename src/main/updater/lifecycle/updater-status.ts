@@ -7,6 +7,10 @@ import type { UpdaterCodedMessage } from '../../../shared/updater/updater-failur
 import { isTeamUpdatesDisabled, requiredMinimumVersion } from '../releases/updater-release-policy'
 import { UpdaterState as BaseUpdaterState } from './updater-state'
 import { isMacInstallerReady } from '../mac-install/updater-mac-install'
+import {
+  getGenericUpdateFeedOptions,
+  pinCleanroomReleaseFeed
+} from '../updater-generic-feed-options'
 
 export abstract class UpdaterStatus extends BaseUpdaterState {
   protected isTeamUpdatesDisabled(): boolean {
@@ -117,6 +121,9 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
       this.autoUpdater.disableDifferentialDownload = false
       // Pinned jumps enable prereleases; restore the routine channel or future checks silently opt into RC.
       this.autoUpdater.allowPrerelease = this.includePrereleaseActive
+      if (this.configuredFeedUrl) {
+        this.autoUpdater.setFeedURL(getGenericUpdateFeedOptions(this.configuredFeedUrl))
+      }
     }
   }
 
@@ -154,6 +161,22 @@ export abstract class UpdaterStatus extends BaseUpdaterState {
 
   protected clearPublishingWindowLastGoodCheck(): void {
     this.publishingWindowLastGoodCheck = null
+  }
+
+  protected pinCleanroomFeedForAttempt(
+    isActiveAttempt: () => boolean
+  ): Promise<'ready' | 'not-available' | 'upstream'> {
+    return pinCleanroomReleaseFeed({
+      configuredFeedUrl: this.configuredFeedUrl,
+      isActiveAttempt,
+      setFeedUrl: (feed) => this.getAutoUpdater().setFeedURL(feed),
+      onResetPreflightState: () => {
+        this.clearPrereleaseFallbackContext()
+        this.clearPublishingWindowLastGoodCheck()
+        this.delayedUpdate = null
+        this.ignoreUpdateDelayOnce = false
+      }
+    })
   }
 
   protected getPublishingWindowLastGoodCheck(): { lastGoodTag: string } | null {

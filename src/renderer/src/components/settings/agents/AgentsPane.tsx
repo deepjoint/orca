@@ -132,7 +132,7 @@ function renderAgentPermissions(props: AgentPermissionsSettingProps): React.Reac
 
 function AgentStatusHooksSetting({ settings, updateSettings }: AgentSettingProps) {
   const t = useTranslate()
-  const enabled = settings.agentStatusHooksEnabled !== false
+  const enabled = settings.agentStatusHooksEnabled === true
   return (
     <SettingsSwitchRow
       label={getAgentStatusHooksTitle(t)}

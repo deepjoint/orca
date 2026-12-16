@@ -50,7 +50,7 @@ export function createEncryptedApiKeyFileStore({
   }
 
   function getOrcaDir(): string {
-    return join(homedir(), '.orca')
+    return join(homedir(), '.deepjoint-orca')
   }
 
   function getApiKeyPath(): string {
@@ -160,20 +160,14 @@ export function createEncryptedApiKeyFileStore({
     }
     // Leave cache empty after write so a concurrent writer in another process cannot be pinned to stale plaintext.
     cachedApiKey = null
-    if (getSecretStore().isEncryptionAvailable()) {
-      await stageCredentialFile(
-        getApiKeyPath(),
-        encodeApiKeyEnvelope('encrypted', getSecretStore().encryptString(trimmed)),
-        { durable: true, createDirectory: true }
+    if (!getSecretStore().isEncryptionAvailable()) {
+      throw new Error(
+        `${providerLabel} API key could not be stored securely: OS secret encryption is unavailable`
       )
-      return
     }
-    console.warn(
-      `[${logScope}] safeStorage encryption unavailable — storing ${providerLabel} API key in plaintext`
-    )
     await stageCredentialFile(
       getApiKeyPath(),
-      encodeApiKeyEnvelope('plaintext', Buffer.from(trimmed, 'utf8')),
+      encodeApiKeyEnvelope('encrypted', getSecretStore().encryptString(trimmed)),
       { durable: true, createDirectory: true }
     )
   }

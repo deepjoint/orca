@@ -55,3 +55,25 @@ export function configureAutoUpdaterDefaults(
     autoUpdater.setFeedURL(getGenericUpdateFeedOptions(options.configuredFeedUrl))
   }
 }
+
+export async function pinCleanroomReleaseFeed(options: {
+  configuredFeedUrl: string | null
+  isActiveAttempt: () => boolean
+  setFeedUrl: (feed: GenericUpdateFeedOptions) => void
+  onResetPreflightState: () => void
+}): Promise<'ready' | 'not-available' | 'upstream'> {
+  if (options.configuredFeedUrl) {
+    options.onResetPreflightState()
+    await Promise.resolve()
+    if (!options.isActiveAttempt()) {
+      return 'not-available'
+    }
+    options.setFeedUrl(getGenericUpdateFeedOptions(options.configuredFeedUrl))
+    return 'ready'
+  }
+  if (process.env.ORCA_ALLOW_UPSTREAM_RELEASE_BUILDS !== '1') {
+    options.onResetPreflightState()
+    return 'not-available'
+  }
+  return 'upstream'
+}

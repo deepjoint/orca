@@ -17,7 +17,7 @@ import type { UpdateCheckOptions, UpdateStatus } from '../../../shared/updater/u
 import { configureRemoteServerUpdater } from '../../runtime/hosts/management/remote-server-updater'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import {
-  resolveOrcadReleaseTarget,
+  resolveConfiguredOrcadReleaseTarget,
   stagedOrcadReleaseStands,
   type OrcadReleaseTarget
 } from './orcad-release-source'
@@ -73,7 +73,7 @@ export async function createOrcadRemoteUpdaterController(
 ): Promise<OrcadRemoteUpdaterController> {
   const { arch, userDataPath, installRoot } = options
   const getAppVersion = options.getAppVersion ?? defaultOrcadAppVersion
-  const resolveRelease = options.resolveRelease ?? resolveOrcadReleaseTarget
+  const resolveRelease = options.resolveRelease ?? resolveConfiguredOrcadReleaseTarget
   const stageRelease = options.stageRelease ?? stageAndPreflightOrcadRelease
   const gcSlots = options.gcUnpinnedSlots ?? gcStandaloneOrcadSlots
   const writeIntent = options.writeIntent ?? writePendingOrcadActivationIntent

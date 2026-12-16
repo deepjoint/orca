@@ -4,7 +4,7 @@ Thanks for contributing to Orca.
 
 Found a security vulnerability? Do not open a public issue or PR; report it privately as described in [`SECURITY.md`](SECURITY.md).
 
-> **Cleanroom Derivative Governance (`deepjoint/orca`)**: This repository is a non-commercial, security-audited cleanroom derivative of **[stablyai/orca](https://github.com/stablyai/orca)** (`Copyright (c) 2026 Lovecast Inc.`, MIT License). `main` is protected by a server-side GitHub Repository Ruleset (no direct pushes, no force-pushes, PR required, and `PR checks passed` required status check), with repository-wide `sha_pinning_required: true` and native Secret Scanning + Push Protection enabled. All changes follow **feature/fix branch → Draft PR → automated & local checks green → explicit maintainer review and merge**.
+> **Cleanroom Derivative Governance (`deepjoint/orca`)**: This repository is a non-commercial, security-audited cleanroom derivative of **[stablyai/orca](https://github.com/stablyai/orca)** (`Copyright (c) 2026 Lovecast Inc.`, MIT License). `main` is protected by a server-side GitHub Repository Ruleset (no direct pushes, no force-pushes, PR required, and required status checks: `PR checks passed`, `Source lines, file size and secret-bearing config`, and `gitleaks`), with repository-wide `sha_pinning_required: true`, native Dependabot alerts, and native Secret Scanning + Push Protection enabled. All changes follow **feature/fix branch → Draft PR → automated & local checks green → explicit maintainer review and merge**.
 
 ## Local Setup
 

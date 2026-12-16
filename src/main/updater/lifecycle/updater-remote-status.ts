@@ -15,7 +15,7 @@ import { UpdaterNudge } from '../nudges/updater-nudge'
 import type { UpdateInstallMode, UpdateInstallTrigger } from './updater-state'
 
 export abstract class UpdaterRemoteStatus extends UpdaterNudge {
-  protected getUpdateStatus(): UpdateStatus {
+  getUpdateStatus(): UpdateStatus {
     return this.currentStatus
   }
 
@@ -50,7 +50,7 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
     return { installMode: this.updateInstallMode, automatic: true, reason: 'available' }
   }
 
-  protected getRemoteServerUpdaterSnapshot(runtimeId: string): RemoteServerUpdaterSnapshot {
+  getRemoteServerUpdaterSnapshot(runtimeId: string): RemoteServerUpdaterSnapshot {
     return {
       appVersion: app.getVersion(),
       runtimeId,
@@ -66,7 +66,7 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
     }
   }
 
-  protected checkForRemoteServerUpdate(
+  checkForRemoteServerUpdate(
     runtimeId: string,
     options?: UpdateCheckOptions
   ): RemoteServerUpdaterSnapshot {
@@ -78,7 +78,7 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
     return targetTag ? { ...snapshot, pinnedVersion: normalizeTagToVersion(targetTag) } : snapshot
   }
 
-  protected downloadRemoteServerUpdate(runtimeId: string): RemoteServerUpdaterSnapshot {
+  downloadRemoteServerUpdate(runtimeId: string): RemoteServerUpdaterSnapshot {
     this.assertRemoteServerUpdateAvailable()
     this.assertRemoteUpdaterIdle()
     if (this.currentStatus.state !== 'available') {
@@ -88,7 +88,7 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
     return this.getRemoteServerUpdaterSnapshot(runtimeId)
   }
 
-  protected installRemoteServerUpdate(
+  installRemoteServerUpdate(
     runtimeId: string,
     options?: RemoteServerUpdateInstallOptions
   ): RemoteServerUpdateInstallResult {
@@ -132,7 +132,7 @@ export abstract class UpdaterRemoteStatus extends UpdaterNudge {
     }
   }
 
-  protected resolveUpdateInstallMode(isServeMode: boolean): UpdateInstallMode {
+  resolveUpdateInstallMode(isServeMode: boolean): UpdateInstallMode {
     if (!isServeMode) {
       return 'interactive'
     }

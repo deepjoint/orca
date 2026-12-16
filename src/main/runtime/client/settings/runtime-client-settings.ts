@@ -25,7 +25,10 @@ import { TERMINAL_DEFAULT_WORD_SEPARATOR } from '../../../../shared/terminal/inp
 import type { TerminalQuickCommand } from '../../../../shared/terminal/quick-commands/terminal-quick-command-types'
 import { recordManagedHookInstallFailure } from '../../../agent-hooks/installation/install-telemetry'
 import { isWslHostOrcadProcess } from '../../../wsl/filesystem/wsl-guest-windows-drive-path'
-import { isAgentStatusHooksEnabledForAgent } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import {
+  isAgentStatusHooksEnabled,
+  isAgentStatusHooksEnabledForAgent
+} from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import { hermesLaunchNeedsPlugin } from '../../../hermes/hermes-arguments-profile'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { normalizePRAutoRefreshCadence } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
@@ -93,7 +96,7 @@ export class RuntimeClientSettingsController {
       agentCmdOverrides: settings.agentCmdOverrides ?? {},
       agentDefaultArgs: launchProfile.agentDefaultArgs,
       agentDefaultEnv: launchProfile.agentDefaultEnv,
-      agentStatusHooksEnabled: settings.agentStatusHooksEnabled !== false,
+      agentStatusHooksEnabled: isAgentStatusHooksEnabled(settings),
       claudeSubagentNavigationEnabled: settings.claudeSubagentNavigationEnabled !== false,
       // Mobile honors this Copy option; absence from older hosts means on (#19770).
       terminalCopyTrimsGutter: settings.terminalCopyTrimsGutter !== false,
@@ -306,7 +309,7 @@ export class RuntimeClientSettingsController {
       }
       const { applyAgentStatusHooksEnabled } =
         await import('../../../agent-hooks/installation/managed-agent-hook-controls')
-      await applyAgentStatusHooksEnabled(settings.agentStatusHooksEnabled !== false, settings, {
+      await applyAgentStatusHooksEnabled(isAgentStatusHooksEnabled(settings), settings, {
         agents: hermesOnly ? ['hermes'] : undefined,
         // R42, COMPAT(wsl-bridge): the bridge's panes in this distro share these entries; drop at D4.
         keepSharedEntries: isWslHostOrcadProcess(),

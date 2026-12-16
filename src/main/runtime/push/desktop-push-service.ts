@@ -92,13 +92,16 @@ export class DesktopPushService {
 
   /** Returns null when the mobile runtime never came up, so there is nothing to push for. */
   static create(options: DesktopPushServiceOptions): DesktopPushService | null {
+    const gatewayUrl = options.gatewayUrl.trim()
+    if (!options.client && !gatewayUrl) {
+      return null
+    }
     const keypair = options.runtimeRpc.getE2EEKeypair()
     const registry = options.runtimeRpc.getDeviceRegistry()
     if (!keypair || !registry) {
       return null
     }
-    const client =
-      options.client ?? new PushGatewayClient({ gatewayUrl: options.gatewayUrl, keypair })
+    const client = options.client ?? new PushGatewayClient({ gatewayUrl, keypair })
     return new DesktopPushService(options, registry, client)
   }
 

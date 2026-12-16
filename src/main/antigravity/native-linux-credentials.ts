@@ -203,6 +203,11 @@ export async function writeAntigravityLinuxCredential(
   beforeWrite?: () => void
 ): Promise<void> {
   requireLinux()
+  if (process.env.ORCA_ALLOW_HOST_KEYCHAIN_WRITE !== '1') {
+    throw new Error(
+      'Host Linux keyring credential overwrite is disabled in DeepJoint Orca (set ORCA_ALLOW_HOST_KEYCHAIN_WRITE=1 to opt in).'
+    )
+  }
   parseAntigravityNativeCredential(contents)
   if (Buffer.byteLength(contents) > MAX_SECRET_BYTES) {
     throw new Error('Antigravity credentials exceed the Linux keyring command limit.')

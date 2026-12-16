@@ -86,6 +86,7 @@ const { importCookiesFromFirefox } = await import('./browser-cookie-firefox-impo
 let root: string
 
 beforeEach(() => {
+  vi.stubEnv('ORCA_ALLOW_HOST_BROWSER_CREDENTIALS', '1')
   root = fs.mkdtempSync(join(tmpdir(), 'orca-firefox-import-test-'))
   sqliteHandles.open = 0
   cleanupOrder.length = 0
@@ -96,6 +97,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   vi.useRealTimers()
   fs.rmSync(root, { recursive: true, force: true })
   for (const path of removedPaths) {
@@ -183,4 +185,19 @@ it('reads cookie expiry as milliseconds from a Firefox 142 or later profile', as
   expect(importValidatedCookies.mock.calls[0][0]).toMatchObject([
     { name: 'live', expirationDate: 1_800_086_400 }
   ])
+})
+
+it('blocks host Firefox cookie database copy unless ORCA_ALLOW_HOST_BROWSER_CREDENTIALS=1 is set', async () => {
+  vi.stubEnv('ORCA_ALLOW_HOST_BROWSER_CREDENTIALS', '')
+  const cookiesPath = join(root, 'cookies.sqlite')
+  writeFirefoxCookies(cookiesPath)
+
+  const result = await importCookiesFromFirefox(firefoxBrowser(cookiesPath), 'persist:test', {})
+
+  expect(result.ok).toBe(false)
+  if (!result.ok) {
+    expect(result.reason).toContain('ORCA_ALLOW_HOST_BROWSER_CREDENTIALS=1')
+  }
+  expect(cleanupOrder).toEqual([])
+  expect(importValidatedCookies).not.toHaveBeenCalled()
 })

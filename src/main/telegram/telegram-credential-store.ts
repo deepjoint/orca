@@ -67,7 +67,7 @@ export type TelegramBotCredentialInput = Omit<TelegramBotCredential, 'updatedAt'
 export type TelegramBotCredentialPatch = Partial<Omit<TelegramBotCredential, 'telegramBotId'>>
 
 export function defaultTelegramCredentialStorePath(): string {
-  return join(homedir(), '.orca', 'telegram', 'bots.enc')
+  return join(homedir(), '.deepjoint-orca', 'telegram', 'bots.enc')
 }
 
 function isEnoentError(error: unknown): boolean {

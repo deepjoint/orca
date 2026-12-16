@@ -12,6 +12,13 @@ export async function importCookiesFromSafari(
   browser: DetectedBrowser,
   targetPartition: string
 ): Promise<BrowserCookieImportResult> {
+  if (process.env.ORCA_ALLOW_HOST_BROWSER_CREDENTIALS !== '1') {
+    return {
+      ok: false,
+      reason:
+        'Host browser cookie import is disabled in DeepJoint Orca (set ORCA_ALLOW_HOST_BROWSER_CREDENTIALS=1 to opt in).'
+    }
+  }
   diag(`importCookiesFromSafari: partition="${targetPartition}"`)
 
   let data: Buffer

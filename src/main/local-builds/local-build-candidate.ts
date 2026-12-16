@@ -111,13 +111,11 @@ async function assertContainedRegularFile(rootPath: string, filePath: string): P
   }
 }
 
-function extractCompatibility(zipFile: FileHandle): Promise<string> {
+function extractCompatibilityAtPath(zipFile: FileHandle, innerPath: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(
-      '/usr/bin/unzip',
-      ['-p', '/dev/fd/3', `Orca.app/Contents/Resources/${LOCAL_BUILD_COMPATIBILITY_FILENAME}`],
-      { stdio: ['ignore', 'pipe', 'ignore', zipFile.fd] }
-    )
+    const child = spawn('/usr/bin/unzip', ['-p', '/dev/fd/3', innerPath], {
+      stdio: ['ignore', 'pipe', 'ignore', zipFile.fd]
+    })
     const chunks: Buffer[] = []
     let outputBytes = 0
     let outputError: Error | null = null
@@ -147,6 +145,20 @@ function extractCompatibility(zipFile: FileHandle): Promise<string> {
       }
     })
   })
+}
+
+async function extractCompatibility(zipFile: FileHandle): Promise<string> {
+  try {
+    return await extractCompatibilityAtPath(
+      zipFile,
+      `DeepJoint Orca.app/Contents/Resources/${LOCAL_BUILD_COMPATIBILITY_FILENAME}`
+    )
+  } catch {
+    return extractCompatibilityAtPath(
+      zipFile,
+      `Orca.app/Contents/Resources/${LOCAL_BUILD_COMPATIBILITY_FILENAME}`
+    )
+  }
 }
 
 async function readCompatibility(zipFile: FileHandle): Promise<LocalBuildCompatibility> {

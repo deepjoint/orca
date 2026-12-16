@@ -80,6 +80,10 @@ export function createConnectorCloud({
     return null
   }
   const environment = getAppEnvironment()
+  const origin = resolveConnectorOrigin(process.env, environment.isPackaged())
+  if (!origin) {
+    return null
+  }
   const purposes = new ConnectorBotPurposes({ bots: () => store.getBots?.() ?? [] })
   // A share or a bot's edit is a bot write; a SOUL.md edit alone is read on the next one.
   runtime.onBotsWritten(() => void purposes.refresh())
@@ -134,7 +138,7 @@ export function createConnectorCloud({
   const muteDeps = threadMuteDeps(runtime, store)
   return new ConnectorCloud({
     userDataPath,
-    origin: resolveConnectorOrigin(process.env, environment.isPackaged()),
+    origin,
     isFenced,
     account: () => connectorAccount(userDataPath),
     ...desktopConnectorCredentials(auth.config, userDataPath),

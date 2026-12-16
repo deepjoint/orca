@@ -40,6 +40,12 @@ const BANNED_WORKFLOWS = [
 ]
 
 const ALLOWED_WEEKLY_SECURITY_SCHEDULES = new Set(['codeql.yml', 'scorecard.yml'])
+const ALLOWED_JOB_WRITE_PERMISSIONS = new Map([
+  ['codeql.yml:analyze', new Set(['security-events'])],
+  ['scorecard.yml:analysis', new Set(['security-events', 'id-token'])],
+  ['issue-os-labeler.yaml:apply-os-label', new Set(['issues'])],
+  ['mobile-android-dependency-submission.yml:submit-gradle-dependencies', new Set(['contents'])]
+])
 
 function listWorkflowFiles() {
   return readdirSync(WORKFLOWS_DIR)
@@ -50,11 +56,14 @@ function listWorkflowFiles() {
 function listActionFiles() {
   return readdirSync(ACTIONS_DIR)
     .sort()
-    .map((dir) => ({
-      name: `actions/${dir}/action.yml`,
-      path: join(ACTIONS_DIR, dir, 'action.yml')
-    }))
-    .filter((entry) => existsSync(entry.path))
+    .flatMap((dir) =>
+      ['action.yml', 'action.yaml']
+        .map((file) => ({
+          name: `actions/${dir}/${file}`,
+          path: join(ACTIONS_DIR, dir, file)
+        }))
+        .filter((entry) => existsSync(entry.path))
+    )
 }
 
 function collectExternalUses(doc) {
@@ -77,6 +86,23 @@ function collectExternalUses(doc) {
   return refs
 }
 
+function collectStepRuns(doc) {
+  const runs = []
+  for (const job of Object.values(doc.jobs ?? {})) {
+    for (const step of job?.steps ?? []) {
+      if (typeof step?.run === 'string') {
+        runs.push(step.run)
+      }
+    }
+  }
+  for (const step of doc.runs?.steps ?? []) {
+    if (typeof step?.run === 'string') {
+      runs.push(step.run)
+    }
+  }
+  return runs
+}
+
 describe('CI supply-chain hardening & public cleanroom repo governance', () => {
   it('removes upstream secret-exposure, release-publication, cache-warmup, and private-only skip-gate workflows', () => {
     const present = BANNED_WORKFLOWS.filter((file) => existsSync(join(WORKFLOWS_DIR, file)))
@@ -85,7 +111,7 @@ describe('CI supply-chain hardening & public cleanroom repo governance', () => {
     expect(existsSync(join(ACTIONS_DIR, 'wait-for-run-artifact'))).toBe(false)
   })
 
-  it('ships public-repo security and hygiene workflows and prominent upstream attribution', () => {
+  it('ships public-repo security and hygiene workflows with ready_for_review triggers and prominent upstream attribution', () => {
     for (const requiredWorkflow of [
       'codeql.yml',
       'scorecard.yml',
@@ -94,17 +120,24 @@ describe('CI supply-chain hardening & public cleanroom repo governance', () => {
     ]) {
       expect(existsSync(join(WORKFLOWS_DIR, requiredWorkflow)), requiredWorkflow).toBe(true)
     }
+    for (const prGateWorkflow of ['codeql.yml', 'secret-scan.yml', 'hygiene-limits.yml']) {
+      const doc = parse(readFileSync(join(WORKFLOWS_DIR, prGateWorkflow), 'utf8'))
+      expect(doc.on?.pull_request?.types, `${prGateWorkflow} pull_request.types`).toContain(
+        'ready_for_review'
+      )
+    }
     const readme = readFileSync(join(REPO_ROOT, 'README.md'), 'utf8')
     expect(readme).toContain('Upstream Attribution & Cleanroom Derivative Notice')
     expect(readme).toContain('https://github.com/stablyai/orca')
     expect(readme).toContain('Copyright (c) 2026 Lovecast Inc.')
+    expect(readme).toContain('com.deepjoint.orca')
+    expect(readme).not.toContain('com.deepjoint.orca.desktop')
   })
 
   it('forbids pull_request_target, non-security schedule crons, and unavailable upstream private runners', () => {
     const violations = []
     for (const file of listWorkflowFiles()) {
-      const raw = readFileSync(join(WORKFLOWS_DIR, file), 'utf8')
-      const doc = parse(raw)
+      const doc = parse(readFileSync(join(WORKFLOWS_DIR, file), 'utf8'))
       const triggers =
         typeof doc.on === 'string'
           ? [doc.on]
@@ -117,8 +150,11 @@ describe('CI supply-chain hardening & public cleanroom repo governance', () => {
       if (triggers.includes('schedule') && !ALLOWED_WEEKLY_SECURITY_SCHEDULES.has(file)) {
         violations.push(`${file}: retains scheduled cron trigger outside weekly security scans`)
       }
-      if (/\b(?:blacksmith-[A-Za-z0-9_.-]+|xcode-\d+)\b/.test(raw)) {
-        violations.push(`${file}: references unavailable upstream private runner`)
+      for (const [jobName, job] of Object.entries(doc.jobs ?? {})) {
+        const runsOnText = JSON.stringify(job?.['runs-on'] ?? '')
+        if (/\b(?:blacksmith-[A-Za-z0-9_.-]+|xcode-\d+)\b/.test(runsOnText)) {
+          violations.push(`${file}:${jobName}: references unavailable upstream private runner`)
+        }
       }
     }
     expect(violations).toEqual([])
@@ -146,7 +182,7 @@ describe('CI supply-chain hardening & public cleanroom repo governance', () => {
     expect(unpinned).toEqual([])
   })
 
-  it('enforces explicit least-privilege top-level permissions: contents: read on every workflow', () => {
+  it('enforces explicit least-privilege top-level and job-level permissions on every workflow', () => {
     const badPermissions = []
     for (const file of listWorkflowFiles()) {
       const doc = parse(readFileSync(join(WORKFLOWS_DIR, file), 'utf8'))
@@ -160,29 +196,54 @@ describe('CI supply-chain hardening & public cleanroom repo governance', () => {
           `${file}: expected top-level { contents: read }, got ${JSON.stringify(doc.permissions)}`
         )
       }
+      for (const [jobName, job] of Object.entries(doc.jobs ?? {})) {
+        if (!job?.permissions) {
+          continue
+        }
+        if (typeof job.permissions !== 'object') {
+          badPermissions.push(`${file}:${jobName}: non-object job permissions ${job.permissions}`)
+          continue
+        }
+        const allowedWrites = ALLOWED_JOB_WRITE_PERMISSIONS.get(`${file}:${jobName}`) ?? new Set()
+        for (const [scope, level] of Object.entries(job.permissions)) {
+          if (level !== 'read' && level !== 'none' && !allowedWrites.has(scope)) {
+            badPermissions.push(`${file}:${jobName}: unauthorized ${scope}: ${level}`)
+          }
+        }
+      }
     }
     expect(badPermissions).toEqual([])
   })
 
-  it('enforces dependency-security failures, eliminates curl|sh, groups Dependabot Actions, and keeps Windows ASAR integrity', () => {
+  it('enforces dependency-security failures, eliminates curl|sh across workflows and actions, groups Dependabot Actions, and keeps Windows ASAR integrity', () => {
     const depSec = parse(readFileSync(join(WORKFLOWS_DIR, 'dependency-security.yml'), 'utf8'))
     for (const lane of ['javascript', 'rust']) {
       const steps = depSec.jobs?.[lane]?.steps ?? []
+      const auditStep = steps.find((step) => step?.id === 'audit')
       const enforceStep = steps.find(
         (step) =>
+          step?.['continue-on-error'] !== true &&
           typeof step?.if === 'string' &&
           step.if.includes("steps.audit.outcome != 'success'") &&
           typeof step?.run === 'string' &&
           step.run.includes('exit 1')
       )
-      expect(enforceStep, `missing audit failure enforcement in ${lane}`).toBeDefined()
+      const failsClosed = auditStep?.['continue-on-error'] !== true || Boolean(enforceStep)
+      expect(failsClosed, `missing audit failure enforcement in ${lane}`).toBe(true)
     }
 
     const pipeToShell = []
+    const pipeRegex = /\b(?:curl|wget)\b[^\n|]*\|\s*(?:ba)?sh\b/
     for (const file of listWorkflowFiles()) {
-      const raw = readFileSync(join(WORKFLOWS_DIR, file), 'utf8')
-      if (/\b(?:curl|wget)\b[^\n|]*\|\s*(?:ba)?sh\b/.test(raw)) {
-        pipeToShell.push(file)
+      const doc = parse(readFileSync(join(WORKFLOWS_DIR, file), 'utf8'))
+      if (collectStepRuns(doc).some((script) => pipeRegex.test(script))) {
+        pipeToShell.push(`.github/workflows/${file}`)
+      }
+    }
+    for (const action of listActionFiles()) {
+      const doc = parse(readFileSync(action.path, 'utf8'))
+      if (collectStepRuns(doc).some((script) => pipeRegex.test(script))) {
+        pipeToShell.push(`.github/${action.name}`)
       }
     }
     expect(pipeToShell).toEqual([])
@@ -192,6 +253,7 @@ describe('CI supply-chain hardening & public cleanroom repo governance', () => {
       (entry) => entry['package-ecosystem'] === 'github-actions'
     )
     expect(ghActionsRule?.['open-pull-requests-limit']).toBe(1)
+    expect(ghActionsRule?.directories).toEqual(['/', '/.github/actions/*'])
     expect(ghActionsRule?.groups?.['github-actions']?.patterns).toEqual(['*'])
 
     const electronBuilderConfig = readFileSync(

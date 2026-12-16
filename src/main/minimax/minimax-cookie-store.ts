@@ -21,7 +21,7 @@ type MiniMaxCookieEnvelope = {
 }
 
 function getOrcaDir(): string {
-  return join(homedir(), '.orca')
+  return join(homedir(), '.deepjoint-orca')
 }
 
 export function getMiniMaxCookiePath(): string {
@@ -144,20 +144,14 @@ export async function saveMiniMaxSessionCookie(cookie: string): Promise<void> {
     if (!trimmed) {
       throw new Error('MiniMax session cookie is required')
     }
-    if (getSecretStore().isEncryptionAvailable()) {
-      await writeSecureFile(
-        getMiniMaxCookiePath(),
-        encodeCookieEnvelope('encrypted', getSecretStore().encryptString(trimmed))
+    if (!getSecretStore().isEncryptionAvailable()) {
+      throw new Error(
+        'MiniMax session cookie could not be stored securely: OS secret encryption is unavailable'
       )
-      cachedMiniMaxCookie = trimmed
-      return
     }
-    console.warn(
-      '[minimax] safeStorage encryption unavailable — storing MiniMax cookie in plaintext'
-    )
     await writeSecureFile(
       getMiniMaxCookiePath(),
-      encodeCookieEnvelope('plaintext', Buffer.from(trimmed, 'utf8'))
+      encodeCookieEnvelope('encrypted', getSecretStore().encryptString(trimmed))
     )
     cachedMiniMaxCookie = trimmed
   })

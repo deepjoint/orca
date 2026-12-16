@@ -117,6 +117,12 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
     variant: UpdateCheckVariant = 'default'
   ): Promise<'ready' | 'not-available'> {
     const attemptId = this.activeUpdateCheckAttemptId
+    const cleanroom = await this.pinCleanroomFeedForAttempt(
+      () => attemptId !== null && this.isActiveUpdateCheckAttempt(attemptId)
+    )
+    if (cleanroom !== 'upstream') {
+      return cleanroom
+    }
     // Pin the concrete tag because latest/download can move between check and download; stable checks exclude prereleases.
     const currentVersion = app.getVersion()
     const team = this.getTeamUpdatePolicy?.()
@@ -160,9 +166,6 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
     if (newerTag) {
       this.clearPublishingWindowLastGoodCheck()
       const url = getReleaseDownloadUrl(newerTag)
-      console.info(
-        `[updater] release feed pinned: current=${currentVersion} includePrerelease=${includePrerelease} → ${url}`
-      )
       this.pinTeamApprovedReleaseFeed(url, team, releaseTagsResult.tags)
       return 'ready'
     }
@@ -171,17 +174,11 @@ export abstract class UpdaterReleaseFeed extends UpdaterInstallExecution {
       if (releaseTagsResult.lastGoodTag) {
         // While the newest tag publishes, a verified last-good feed lets electron-updater emit a real result.
         const url = getReleaseDownloadUrl(releaseTagsResult.lastGoodTag)
-        console.info(
-          `[updater] release feed pinned to last-good: current=${currentVersion} includePrerelease=${includePrerelease} → ${url}`
-        )
         this.publishingWindowLastGoodCheck = { lastGoodTag: releaseTagsResult.lastGoodTag }
         this.pinTeamApprovedReleaseFeed(url, team, [releaseTagsResult.lastGoodTag])
         return 'ready'
       }
       this.clearPublishingWindowLastGoodCheck()
-      console.info(
-        `[updater] release feed deferred: current=${currentVersion} includePrerelease=${includePrerelease}; newest release assets are not ready`
-      )
       throw new ReleaseFeedPreflightError(
         'release-not-ready',
         isPerfCheck ? 'perf' : includePrerelease ? 'prerelease' : 'default',

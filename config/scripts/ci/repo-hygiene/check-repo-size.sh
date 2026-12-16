@@ -13,6 +13,7 @@ cd "$REPO_ROOT"
 python3 - <<'PY'
 import fnmatch
 import os
+import stat
 import subprocess
 import sys
 
@@ -54,7 +55,7 @@ for path in files:
         st = os.lstat(path)
     except FileNotFoundError:
         continue
-    if not os.path.isfile(path) or os.path.islink(path):
+    if not stat.S_ISREG(st.st_mode) or stat.S_ISLNK(st.st_mode):
         continue
     if matches_exception(path):
         print(f"EXCEPTION (size cap skipped): {path}")

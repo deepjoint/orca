@@ -314,7 +314,7 @@ describe('main-push changed-file lint', () => {
       .split(/\n {6}- /)
       .slice(1)
     expect(steps.map((step) => step.split('\n')[0])).toEqual([
-      'uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0',
+      expect.stringMatching(/^uses: actions\/checkout@[0-9a-f]{40}(?:\s+#\s+\S+)?$/),
       'name: Plan what this push lints',
       "if: steps.plan.outputs.lint == 'true'",
       'name: Lint files this push changed'

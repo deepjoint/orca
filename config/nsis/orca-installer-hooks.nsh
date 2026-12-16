@@ -7,8 +7,82 @@
 ; #10138/#23225: electron-builder’s APP_ASSOCIATE overwrites the extension’s default without backup,
 ; and APP_UNASSOCIATE never restores it. Register only additive ProgID/OpenWithProgids/SupportedTypes
 ; entries; never write the extension’s default handler. Sync extensions with isOsOpenedDocumentName().
-!define MARKDOWN_PROGID "Orca.Markdown"
-!define TABULAR_PROGID "Orca.Tabular"
+!define MARKDOWN_PROGID "DeepJointOrca.Markdown"
+!define TABULAR_PROGID "DeepJointOrca.Tabular"
+
+; Isolate per-user installs from official Orca's %LOCALAPPDATA%\Programs\orca when no existing InstallLocation is registered.
+!macro preInit
+  ${if} $INSTDIR == ""
+  ${andIf} $installMode != "all"
+    ReadRegStr $R0 HKCU "${INSTALL_REGISTRY_KEY}" InstallLocation
+    ${if} $R0 == ""
+      StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${PRODUCT_FILENAME}"
+    ${endIf}
+  ${endIf}
+!macroend
+
+; Terminate processes whose full image path starts with PREFIX (ending in "\"), never touching sibling Orca installs.
+!macro ORCA_TERMINATE_PROCESS_PREFIX PREFIX
+  Push $R0
+  Push $R1
+  Push $R2
+  Push $R3
+  Push $R4
+  Push $R5
+  Push $R6
+  Push $R7
+  Push $R9
+  StrCpy $R7 "${PREFIX}"
+  System::Call "kernel32::GetCurrentProcessId() i .R9"
+  System::Call "kernel32::CreateToolhelp32Snapshot(i 2, i 0) p .R0"
+  System::Alloc 556
+  Pop $R1
+  ${If} $R1 = 0
+    ${If} $R0 <> -1
+      System::Call "kernel32::CloseHandle(p R0)"
+    ${EndIf}
+    StrCpy $R0 -1
+  ${EndIf}
+  ${If} $R0 <> -1
+    System::Call "*$R1(i 556)"
+    System::Call "kernel32::Process32FirstW(p R0, p R1) i .R2"
+    ${DoWhile} $R2 != 0
+      System::Call "*$R1(i, i, i .R3)"
+      ${If} $R3 != $R9
+        System::Call "kernel32::OpenProcess(i 0x1000, i 0, i R3) p .R4"
+        ${If} $R4 != 0
+          System::Call "kernel32::QueryFullProcessImageNameW(p R4, i 0, w .R5, *i ${NSIS_MAX_STRLEN}) i .R6"
+          System::Call "kernel32::CloseHandle(p R4)"
+          ${If} $R6 != 0
+            StrLen $R6 $R7
+            StrCpy $R5 $R5 $R6
+            ${If} $R5 == $R7
+              System::Call "kernel32::OpenProcess(i 1, i 0, i R3) p .R4"
+              ${If} $R4 != 0
+                System::Call "kernel32::TerminateProcess(p R4, i 1)"
+                System::Call "kernel32::CloseHandle(p R4)"
+              ${EndIf}
+            ${EndIf}
+          ${EndIf}
+        ${EndIf}
+      ${EndIf}
+      System::Call "kernel32::Process32NextW(p R0, p R1) i .R2"
+    ${Loop}
+    System::Call "kernel32::CloseHandle(p R0)"
+  ${EndIf}
+  ${If} $R1 <> 0
+    System::Free $R1
+  ${EndIf}
+  Pop $R9
+  Pop $R7
+  Pop $R6
+  Pop $R5
+  Pop $R4
+  Pop $R3
+  Pop $R2
+  Pop $R1
+  Pop $R0
+!macroend
 
 !macro ORCA_REGISTER_DOCUMENT_OPEN_WITH EXT PROGID
   WriteRegNone SHELL_CONTEXT "Software\Classes\${EXT}\OpenWithProgids" "${PROGID}"
@@ -115,37 +189,19 @@
     Push $0
     Push $1
     Push $2
-    ; The verbatim app exe and an older renamed host both need cleanup, scoped to the current user
-    ; like upstream KILL_PROCESS. NSIS expands USERNAME directly, avoiding two cmd.exe spawns.
-    ReadEnvStr $1 USERNAME
-    ${if} $1 == ""
-      ; taskkill rejects an empty user filter and kills nothing. Fall back unfiltered if the normally set USERNAME is absent.
-      StrCpy $2 ""
-    ${else}
-      StrCpy $2 '/FI "USERNAME eq $1"'
-    ${endIf}
-    nsExec::Exec 'taskkill /F /IM "${APP_EXECUTABLE_FILENAME}" $2'
-    Pop $0
-    nsExec::Exec 'taskkill /F /IM "orca-terminal-daemon.exe" $2'
-    Pop $0
-    ; WSL hosts: the detached wsl.exe holders and each host's server keep their distros running. Orca
-    ; ends only the holders its profile recorded, each checked by pid, start time and command line.
-    ; The last install for this user also stops each recorded host's server in a running distro: the
-    ; HKCU/HKLM twin shares this userData, its host records and those servers, so it keeps them.
-    ; Only a userData with a holder folder or WSL host records launches it: everyone who never ran a
-    ; WSL host sees nothing here. These are the folders Electron's userData (app.getName()) can be, as the
-    ; deleteAppData step lists them; a custom --user-data-dir can't be known here.
-    ; Sync the flags with WSL_HOLDER_UNINSTALL_FLAG and WSL_SERVER_UNINSTALL_FLAG in
-    ; src/main/startup/uninstall/wsl-holder-uninstall-preflight.ts.
+    ; Scope termination strictly to this $INSTDIR and DeepJointOrca's relocated daemon-host root so
+    ; an installed official Orca.exe is never killed during DeepJoint Orca uninstall.
+    !insertmacro ORCA_TERMINATE_PROCESS_PREFIX "$INSTDIR\"
     ${if} $installMode == "all"
       SetShellVarContext current
     ${endIf}
+    !insertmacro ORCA_TERMINATE_PROCESS_PREFIX "$LOCALAPPDATA\DeepJointOrca\"
     StrCpy $1 ""
     StrCpy $2 ""
-    ${if} ${FileExists} "$APPDATA\${APP_FILENAME}\wsl-distro-holders\*.json"
+    ${if} ${FileExists} "$APPDATA\deepjoint-orca\wsl-distro-holders\*.json"
       StrCpy $1 "1"
     ${endIf}
-    ${if} ${FileExists} "$APPDATA\${APP_FILENAME}\orca-wsl-host-deployments.json"
+    ${if} ${FileExists} "$APPDATA\deepjoint-orca\orca-wsl-host-deployments.json"
       StrCpy $2 "1"
     ${endIf}
     !ifdef APP_PRODUCT_FILENAME
@@ -153,14 +209,6 @@
         StrCpy $1 "1"
       ${endIf}
       ${if} ${FileExists} "$APPDATA\${APP_PRODUCT_FILENAME}\orca-wsl-host-deployments.json"
-        StrCpy $2 "1"
-      ${endIf}
-    !endif
-    !ifdef APP_PACKAGE_NAME
-      ${if} ${FileExists} "$APPDATA\${APP_PACKAGE_NAME}\wsl-distro-holders\*.json"
-        StrCpy $1 "1"
-      ${endIf}
-      ${if} ${FileExists} "$APPDATA\${APP_PACKAGE_NAME}\orca-wsl-host-deployments.json"
         StrCpy $2 "1"
       ${endIf}
     !endif
@@ -198,8 +246,8 @@
       ${if} $installMode == "all"
         SetShellVarContext current
       ${endIf}
-      RMDir /r "$LOCALAPPDATA\Orca\daemon-host"
-      RMDir /r "$LOCALAPPDATA\Orca\daemon-host-profiles"
+      RMDir /r "$LOCALAPPDATA\DeepJointOrca\daemon-host"
+      RMDir /r "$LOCALAPPDATA\DeepJointOrca\daemon-host-profiles"
       ${if} $installMode == "all"
         SetShellVarContext all
       ${endIf}

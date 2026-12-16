@@ -46,7 +46,9 @@ export { shouldOptOutSdkAtInit } from './posthog-transport'
 // NOTE: config/scripts/verify-telemetry-constants.mjs greps `const TELEMETRY_ENABLED = true|false`; keep that shape or update its regex.
 const TELEMETRY_ENABLED = false
 const isTelemetryCompileEnabled = (): boolean =>
-  TELEMETRY_ENABLED || Reflect.get(globalThis, 'ORCA_TELEMETRY_COMPILE_ENABLED_FOR_TEST') === true
+  TELEMETRY_ENABLED ||
+  (import.meta.env.MODE !== 'production' &&
+    Reflect.get(globalThis, 'ORCA_TELEMETRY_COMPILE_ENABLED_FOR_TEST') === true)
 
 // Require both CI-injected official build identity and write key; contributor builds fail closed. Vitest bypasses defines and uses globalThis fallbacks.
 const BUILD_IDENTITY: 'stable' | 'rc' | null =
@@ -89,11 +91,11 @@ export function initTelemetry(store: Store, scheduleStart: postHogStart.StartSch
   postHogStart.resetStart()
   stopObservingTeamCapabilities?.()
   stopObservingTeamCapabilities = null
-  recordSharingAtLaunch(store)
 
   if (!isTelemetryCompileEnabled() || !IS_OFFICIAL_BUILD || !BUILD_IDENTITY || !WRITE_KEY) {
     return
   }
+  recordSharingAtLaunch(store)
 
   const settings = store.getSettings()
   const installId = settings.telemetry?.installId

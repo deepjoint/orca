@@ -12,14 +12,33 @@ export class ExportTimeoutError extends Error {
 }
 
 const EXPORT_TIMEOUT_MS = 60_000
+const PDF_EXPORT_PARTITION = 'pdf-export-sandbox'
+const activeAllowedExportUrls = new Set<string>()
+let exportSessionRequestGuardInstalled = false
 
 export const PDF_EXPORT_CSP =
   "default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; font-src data:; media-src 'none'; object-src 'none'; frame-src 'none';"
 
+function stripHtmlCommentsKeepingOffsets(html: string): string {
+  return html.replace(/<!--[\s\S]*?(?:-->|$)/g, (comment) => ' '.repeat(comment.length))
+}
+
 export function injectExportCspMeta(html: string): string {
   const metaTag = `<meta http-equiv="Content-Security-Policy" content="${PDF_EXPORT_CSP}">`
-  if (/<head\b[^>]*>/i.test(html)) {
-    return html.replace(/<head\b[^>]*>/i, (match) => `${match}${metaTag}`)
+  const uncommented = stripHtmlCommentsKeepingOffsets(html)
+  const headMatch = /<head\b[^>]*>/i.exec(uncommented)
+  if (headMatch) {
+    const beforeHead = uncommented.slice(0, headMatch.index)
+    // Only inject into an existing <head> if it is outside comments and precedes executable/subresource tags.
+    if (!/<(?:script|iframe|frame|object|embed|link|meta|base|body)\b/i.test(beforeHead)) {
+      const insertAt = headMatch.index + headMatch[0].length
+      return `${html.slice(0, insertAt)}${metaTag}${html.slice(insertAt)}`
+    }
+  }
+  const doctypeMatch = /^\s*<!DOCTYPE[^>]*>/i.exec(uncommented)
+  if (doctypeMatch) {
+    const afterDoctype = doctypeMatch[0].length
+    return `${html.slice(0, afterDoctype)}<head>${metaTag}</head>${html.slice(afterDoctype)}`
   }
   return `<!DOCTYPE html><html><head>${metaTag}</head><body>${html}</body></html>`
 }
@@ -88,10 +107,17 @@ export async function htmlToPdf(html: string, signal?: AbortSignal): Promise<Buf
 
   try {
     signal?.throwIfAborted()
-    const exportSession = session.fromPartition(`pdf-export-${randomUUID()}`, { cache: false })
-    exportSession.webRequest.onBeforeRequest((details, callback) => {
-      callback({ cancel: !isAllowedPdfExportRequestUrl(details.url, tempFileUrl) })
-    })
+    const exportSession = session.fromPartition(PDF_EXPORT_PARTITION, { cache: false })
+    activeAllowedExportUrls.add(tempFileUrl)
+    if (!exportSessionRequestGuardInstalled) {
+      exportSession.webRequest.onBeforeRequest((details, callback) => {
+        const allowed = [...activeAllowedExportUrls].some((allowedUrl) =>
+          isAllowedPdfExportRequestUrl(details.url, allowedUrl)
+        )
+        callback({ cancel: !allowed })
+      })
+      exportSessionRequestGuardInstalled = true
+    }
 
     const win = new BrowserWindow({
       show: false,
@@ -178,7 +204,12 @@ export async function htmlToPdf(html: string, signal?: AbortSignal): Promise<Buf
       if (!win.isDestroyed()) {
         win.destroy()
       }
-      await exportSession.clearStorageData().catch(() => {})
+      activeAllowedExportUrls.delete(tempFileUrl)
+      if (activeAllowedExportUrls.size === 0) {
+        exportSession.webRequest.onBeforeRequest(null)
+        exportSessionRequestGuardInstalled = false
+        await exportSession.clearStorageData().catch(() => {})
+      }
     }
   } finally {
     await removeOwnTempDocument(tempPath)

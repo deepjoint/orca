@@ -36,9 +36,18 @@ describe('web pairing input', () => {
     expect(readPairingInputFromLocation(location)).toBeNull()
   })
 
-  it('rejects orca URLs outside the exact pairing route', () => {
-    expect(parseWebPairingInput(`orca://pairing?code=${encodeOffer()}`)).toBeNull()
-    expect(parseWebPairingInput(`orca://pair-extra?code=${encodeOffer()}`)).toBeNull()
+  it('rejects orca URLs outside the exact pairing route and accepts deepjoint-orca://pair', () => {
+    const code = encodeOffer()
+    expect(parseWebPairingInput(`orca://pairing?code=${code}`)).toBeNull()
+    expect(parseWebPairingInput(`orca://pair-extra?code=${code}`)).toBeNull()
+    expect(parseWebPairingInput(`deepjoint-orca://pairing?code=${code}`)).toBeNull()
+    expect(parseWebPairingInput(`deepjoint-orca://pair?code=${code}`)).toMatchObject({
+      endpoint: offer.endpoint,
+      deviceToken: offer.deviceToken
+    })
+    expect(
+      readPairingInputFromLocation({ search: '', hash: `#deepjoint-orca://pair?code=${code}` })
+    ).toBe(`deepjoint-orca://pair?code=${code}`)
   })
 
   it('auto-saves a runtime link only when it targets the saved server', () => {
