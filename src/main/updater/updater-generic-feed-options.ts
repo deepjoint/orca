@@ -3,7 +3,6 @@ import { WINDOWS_ARM64_UPDATE_CHANNEL } from '../../shared/updater/release-chann
 import { isWindowsArm64 } from '../windows-arm64'
 import { createUpdaterDiagnosticLogger } from './linux-package/linux-package-install-diagnostic'
 import type { UpdateInstallMode } from './lifecycle/updater-state'
-import { resolveWindowsUpdateInstallDirectory } from './lifecycle/windows-update-install-directory'
 
 type GenericUpdateFeedOptions = {
   provider: 'generic'
@@ -36,6 +35,7 @@ export function configureAutoUpdaterDefaults(
     isReleaseSource: boolean
     updateInstallMode: UpdateInstallMode
     configuredFeedUrl: string | null
+    installDirectory?: string | null
   }
 ): void {
   autoUpdater.autoDownload = false
@@ -47,9 +47,8 @@ export function configureAutoUpdaterDefaults(
   autoUpdater.autoRunAppAfterInstall = options.updateInstallMode === 'interactive'
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: electron-updater accepts our structured diagnostic logger adapter.
   autoUpdater.logger = createUpdaterDiagnosticLogger() as never
-  const installDirectory = resolveWindowsUpdateInstallDirectory(process.platform, process.execPath)
-  if (installDirectory) {
-    Object.assign(autoUpdater, { installDirectory })
+  if (options.installDirectory) {
+    Object.assign(autoUpdater, { installDirectory: options.installDirectory })
   }
   // Security: never re-add a verifyUpdateCodeSignature override — a no-op disables electron-updater's built-in Authenticode check.
   if (options.isReleaseSource && options.configuredFeedUrl) {

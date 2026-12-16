@@ -123,8 +123,7 @@ const {
   signWindowsUninstallerViaSignPath
 } = require('./scripts/desktop-distribution/windows/windows-uninstaller-signing.cjs')
 const {
-  buildElectronBuilderExtraMetadata,
-  isWindowsElectronBuilderTarget
+  buildElectronBuilderExtraMetadata
 } = require('./scripts/desktop-distribution/windows/windows-pe-short-version.cjs')
 const {
   verifyWindowsInstallerArchive
@@ -170,7 +169,6 @@ const devChannelBuildVersion = isHourlyChannel
 const rootPackageVersion = JSON.parse(
   readFileSync(join(__dirname, '..', 'package.json'), 'utf8')
 ).version
-const isWindowsBuild = isWindowsElectronBuilderTarget()
 const extraMetadata = buildElectronBuilderExtraMetadata({
   versionOverride: devChannelBuildVersion ?? localBuildVersion,
   packageVersion: rootPackageVersion
